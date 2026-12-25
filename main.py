@@ -147,3 +147,87 @@ def get_menu(restaurant_id: str):
     ).fetchall()
     conn.close()
     return {"restaurant": dict(restaurant), "dishes": [dict(r) for r in rows]}
+
+import time
+
+
+class ConfirmBody(BaseModel):
+    confirmation_id: str
+    extra_confirmed: bool = False
+
+
+conn = get_conn()
+conn.execute(
+    "CREATE TABLE IF NOT EXISTS confirmations ("
+    "id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, restaurant_id TEXT NOT NULL, "
+    "total INTEGER NOT NULL, expires_at REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0)"
+)
+conn.commit()
+conn.close()
+
+
+@app.post("/api/orders/preview")
+def preview_order(authorization: str | None = Header(default=None)):
+    user = get_user(authorization)
+    conn = get_conn()
+    rows = conn.execute(
+        "SELECT d.id AS dish_id, d.name, d.price, d.restaurant_id, c.quantity, r.is_open "
+        "FROM cart_items c JOIN dishes d ON c.dish_id = d.id "
+        "JOIN restaurants r ON d.restaurant_id = r.id WHERE c.user_id = ?",
+        (user["id"],),
+    ).fetchall()
+    if not rows:
+        conn.close()
+        raise HTTPException(status_code=400, detail="cart is empty")
+    if not all(r["is_open"] for r in rows):
+        conn.close()
+        raise HTTPException(status_code=400, detail="restaurant is closed")
+    items = [dict(r) for r in rows]
+    total = sum(i["price"] * i["quantity"] for i in items)
+    confirmation_id = secrets.token_urlsafe(16)
+    conn.execute(
+        "INSERT INTO confirmations (id, user_id, restaurant_id, total, expires_at) VALUES (?, ?, ?, ?, ?)",
+        (confirmation_id, user["id"], rows[0]["restaurant_id"], total, time.time() + 300),
+    )
+    conn.commit()
+    conn.close()
+    return {
+        "confirmation_id": confirmation_id,
+        "items": items,
+        "total": total,
+        "needs_extra_confirmation": total > 2000,
+        "over_budget": total > user["budget"],
+        "expires_in_seconds": 300,
+    }
+
+
+@app.post("/api/orders/place")
+def place_order(body: ConfirmBody, authorization: str | None = Header(default=None)):
+    user = get_user(authorization)
+    conn = get_conn()
+    conf = conn.execute(
+        "SELECT * FROM confirmations WHERE id = ? AND user_id = ?",
+        (body.confirmation_id, user["id"]),
+    ).fetchone()
+    if conf is None:
+        conn.close()
+        raise HTTPException(status_code=400, detail="invalid confirmation id")
+    if conf["used"]:
+        conn.close()
+        raise HTTPException(status_code=400, detail="confirmation already used")
+    if time.time() > conf["expires_at"]:
+        conn.close()
+        raise HTTPException(status_code=400, detail="confirmation expired, preview again")
+    if conf["total"] > 2000 and not body.extra_confirmed:
+        conn.close()
+        raise HTTPException(status_code=400, detail="order above 2000 needs extra_confirmed=true")
+    cur = conn.execute(
+        "INSERT INTO orders (user_id, restaurant_id, total, status) VALUES (?, ?, ?, 'PLACED')",
+        (user["id"], conf["restaurant_id"], conf["total"]),
+    )
+    conn.execute("UPDATE confirmations SET used = 1 WHERE id = ?", (body.confirmation_id,))
+    conn.execute("DELETE FROM cart_items WHERE user_id = ?", (user["id"],))
+    conn.commit()
+    order_id = cur.lastrowid
+    conn.close()
+    return {"order_id": order_id, "status": "PLACED", "total": conf["total"]}
