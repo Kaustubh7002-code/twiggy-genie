@@ -300,3 +300,7 @@ def cancel_order(order_id: int, authorization: str | None = Header(default=None)
 def me(authorization: str | None = Header(default=None)):
     user = get_user(authorization)
     return {"id": user["id"], "diet": user["diet"], "city": user["city"], "budget": user["budget"]}
+
+from genie import router as genie_router
+
+app.include_router(genie_router)
