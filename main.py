@@ -110,10 +110,21 @@ def add_to_cart(item: CartAdd, authorization: str | None = Header(default=None))
     if other:
         conn.close()
         raise HTTPException(status_code=400, detail="cart already has items from another restaurant")
-    conn.execute(
-        "INSERT INTO cart_items (user_id, dish_id, quantity) VALUES (?, ?, ?)",
-        (user["id"], item.dish_id, item.quantity),
-    )
+    
+    existing = conn.execute(
+        "SELECT id FROM cart_items WHERE user_id = ? AND dish_id = ?",
+        (user["id"], item.dish_id),
+    ).fetchone()
+    if existing:
+        conn.execute(
+            "UPDATE cart_items SET quantity = quantity + ? WHERE id = ?",
+            (item.quantity, existing["id"]),
+        )
+    else:
+        conn.execute(
+            "INSERT INTO cart_items (user_id, dish_id, quantity) VALUES (?, ?, ?)",
+            (user["id"], item.dish_id, item.quantity),
+        )
     conn.commit()
     conn.close()
     return {"added": item.dish_id, "quantity": item.quantity}
