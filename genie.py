@@ -193,3 +193,11 @@ def confirm(body: ConfirmIn, authorization: str | None = Header(default=None)):
     if r.status_code >= 400:
         raise HTTPException(status_code=r.status_code, detail=r.json().get("detail", "failed"))
     return r.json()
+
+
+from fastapi.responses import FileResponse
+
+@router.get("/genie")
+def genie_page():
+    return FileResponse(Path(__file__).with_name("genie.html"))
+
