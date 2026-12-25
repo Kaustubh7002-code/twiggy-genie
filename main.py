@@ -132,3 +132,18 @@ def view_cart(authorization: str | None = Header(default=None)):
     items = [dict(r) for r in rows]
     total = sum(i["price"] * i["quantity"] for i in items)
     return {"items": items, "total": total}
+
+@app.get("/api/restaurants/{restaurant_id}/menu")
+def get_menu(restaurant_id: str):
+    conn = get_conn()
+    restaurant = conn.execute("SELECT * FROM restaurants WHERE id = ?", (restaurant_id,)).fetchone()
+    if restaurant is None:
+        conn.close()
+        raise HTTPException(status_code=404, detail="restaurant not found")
+    rows = conn.execute(
+        "SELECT id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes "
+        "FROM dishes WHERE restaurant_id = ?",
+        (restaurant_id,),
+    ).fetchall()
+    conn.close()
+    return {"restaurant": dict(restaurant), "dishes": [dict(r) for r in rows]}

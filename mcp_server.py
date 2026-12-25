@@ -13,6 +13,12 @@ def search_restaurants(city: str | None = None) -> list[dict]:
     response.raise_for_status()
     return response.json()
 
+@mcp.tool()
+def get_menu(restaurant_id: str) -> dict:
+    """Get all dishes of one restaurant, with diet, allergen and price details."""
+    response = httpx.get(f"{API}/api/restaurants/{restaurant_id}/menu")
+    response.raise_for_status()
+    return response.json()
 
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")
