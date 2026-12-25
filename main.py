@@ -295,3 +295,8 @@ def cancel_order(order_id: int, authorization: str | None = Header(default=None)
     conn.commit()
     conn.close()
     return {"order_id": order_id, "status": "CANCELLED"}
+
+@app.get("/api/me")
+def me(authorization: str | None = Header(default=None)):
+    user = get_user(authorization)
+    return {"id": user["id"], "diet": user["diet"], "city": user["city"], "budget": user["budget"]}
