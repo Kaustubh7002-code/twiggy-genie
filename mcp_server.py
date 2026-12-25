@@ -1,8 +1,10 @@
 import httpx
 from mcp.server.fastmcp import FastMCP
+import os
 
-API = "http://127.0.0.1:8000"
-mcp = FastMCP("twiggy", port=8001)
+
+API = os.environ.get("TWIGGY_API", "http://127.0.0.1:8000")
+mcp = FastMCP("twiggy", host="0.0.0.0", port=int(os.environ.get("PORT", 8001)))
 
 
 @mcp.tool()
