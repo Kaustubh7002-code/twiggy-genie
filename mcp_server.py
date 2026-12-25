@@ -57,7 +57,28 @@ def place_order(token: str, confirmation_id: str, extra_confirmed: bool = False)
         return {"error": response.json().get("detail", "failed")}
     return response.json()
 
+@mcp.tool()
+def track_order(token: str, order_id: int) -> dict:
+    """Get the current status of one of the user's orders."""
+    response = httpx.get(
+        f"{API}/api/orders/{order_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    if response.status_code >= 400:
+        return {"error": response.json().get("detail", "failed")}
+    return response.json()
 
+
+@mcp.tool()
+def cancel_order(token: str, order_id: int) -> dict:
+    """Cancel an order that has not yet reached PREPARING."""
+    response = httpx.post(
+        f"{API}/api/orders/{order_id}/cancel",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    if response.status_code >= 400:
+        return {"error": response.json().get("detail", "failed")}
+    return response.json()
 
 if __name__ == "__main__":
     mcp.run(transport="streamable-http")

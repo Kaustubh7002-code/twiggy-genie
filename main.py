@@ -242,3 +242,56 @@ def place_order(body: ConfirmBody, authorization: str | None = Header(default=No
     order_id = cur.lastrowid
     conn.close()
     return {"order_id": order_id, "status": "PLACED", "total": conf["total"]}
+
+def simulated_status(order):
+    if order["status"] == "CANCELLED":
+        return "CANCELLED"
+    minutes = order["minutes_elapsed"]
+    if minutes < 1:
+        return "PLACED"
+    if minutes < 2:
+        return "ACCEPTED"
+    if minutes < 5:
+        return "PREPARING"
+    if minutes < 8:
+        return "OUT_FOR_DELIVERY"
+    return "DELIVERED"
+
+
+def load_order(order_id: int, user_id: int):
+    conn = get_conn()
+    order = conn.execute(
+        "SELECT *, (julianday('now') - julianday(created_at)) * 1440 AS minutes_elapsed "
+        "FROM orders WHERE id = ? AND user_id = ?",
+        (order_id, user_id),
+    ).fetchone()
+    conn.close()
+    if order is None:
+        raise HTTPException(status_code=404, detail="order not found")
+    return order
+
+
+@app.get("/api/orders/{order_id}")
+def track_order(order_id: int, authorization: str | None = Header(default=None)):
+    user = get_user(authorization)
+    order = load_order(order_id, user["id"])
+    return {
+        "order_id": order["id"],
+        "status": simulated_status(order),
+        "total": order["total"],
+        "restaurant_id": order["restaurant_id"],
+    }
+
+
+@app.post("/api/orders/{order_id}/cancel")
+def cancel_order(order_id: int, authorization: str | None = Header(default=None)):
+    user = get_user(authorization)
+    order = load_order(order_id, user["id"])
+    status = simulated_status(order)
+    if status not in ("PLACED", "ACCEPTED"):
+        raise HTTPException(status_code=400, detail="order can no longer be cancelled")
+    conn = get_conn()
+    conn.execute("UPDATE orders SET status = 'CANCELLED' WHERE id = ?", (order_id,))
+    conn.commit()
+    conn.close()
+    return {"order_id": order_id, "status": "CANCELLED"}
