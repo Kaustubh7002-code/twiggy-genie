@@ -118,6 +118,15 @@ def cancel_order(ctx: Context, order_id: int) -> dict:
         return {"error": response.json().get("detail", "failed")}
     return response.json()
 
+@mcp.tool()
+def remove_from_cart(ctx: Context, dish_id: str) -> dict:
+    """Remove a dish from the user's cart."""
+    token = require_token(ctx)
+    response = httpx.delete(f"{API}/api/cart/items/{dish_id}", headers={"Authorization": f"Bearer {token}"})
+    if response.status_code >= 400:
+        return {"error": response.json().get("detail", "failed")}
+    return response.json()
+
 
 if __name__ == "__main__":
     import uvicorn

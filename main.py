@@ -304,3 +304,12 @@ def me(authorization: str | None = Header(default=None)):
 from genie import router as genie_router
 
 app.include_router(genie_router)
+
+@app.delete("/api/cart/items/{dish_id}")
+def remove_from_cart(dish_id: str, authorization: str | None = Header(default=None)):
+    user = get_user(authorization)
+    conn = get_conn()
+    conn.execute("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?", (user["id"], dish_id))
+    conn.commit()
+    conn.close()
+    return {"removed": dish_id}
