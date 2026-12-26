@@ -7,6 +7,8 @@ from starlette.responses import JSONResponse
 
 API = os.environ.get("TWIGGY_API", "http://127.0.0.1:8000")
 PORT = int(os.environ.get("PORT", 8001))
+# Free Render services can take up to a minute to wake up, so allow a long timeout
+TIMEOUT = 60
 
 mcp = FastMCP("twiggy", host="0.0.0.0", port=PORT)
 
@@ -28,8 +30,13 @@ class BearerAuth(BaseHTTPMiddleware):
             auth = request.headers.get("authorization", "")
             if not auth.startswith("Bearer "):
                 return JSONResponse({"error": "missing bearer token"}, status_code=401)
-            async with httpx.AsyncClient() as client:
-                check = await client.get(f"{API}/api/me", headers={"Authorization": auth})
+            try:
+                async with httpx.AsyncClient(timeout=TIMEOUT) as client:
+                    check = await client.get(f"{API}/api/me", headers={"Authorization": auth})
+            except httpx.HTTPError:
+                return JSONResponse(
+                    {"error": "Twiggy backend is waking up. Retry in a minute."}, status_code=503
+                )
             if check.status_code != 200:
                 return JSONResponse({"error": "invalid token"}, status_code=401)
         return await call_next(request)
@@ -59,7 +66,7 @@ def search_restaurants(
                        "max_price": max_price, "max_eta": max_eta}.items():
         if value is not None:
             params[key] = value
-    response = httpx.get(f"{API}/api/restaurants", params=params)
+    response = httpx.get(f"{API}/api/restaurants", params=params, timeout=TIMEOUT)
     response.raise_for_status()
     return response.json()
 
@@ -67,7 +74,7 @@ def search_restaurants(
 @mcp.tool()
 def get_menu(restaurant_id: str) -> dict:
     """Get all dishes of one restaurant, with diet, allergen and price details."""
-    response = httpx.get(f"{API}/api/restaurants/{restaurant_id}/menu")
+    response = httpx.get(f"{API}/api/restaurants/{restaurant_id}/menu", timeout=TIMEOUT)
     response.raise_for_status()
     return response.json()
 
@@ -82,6 +89,7 @@ def add_to_cart(ctx: Context, dish_id: str, quantity: int = 1) -> dict:
         f"{API}/api/cart/items",
         headers={"Authorization": f"Bearer {token}"},
         json={"dish_id": dish_id, "quantity": quantity},
+        timeout=TIMEOUT,
     )
     return _error(response) if response.status_code >= 400 else response.json()
 
@@ -93,6 +101,7 @@ def remove_from_cart(ctx: Context, dish_id: str) -> dict:
     response = httpx.delete(
         f"{API}/api/cart/items/{dish_id}",
         headers={"Authorization": f"Bearer {token}"},
+        timeout=TIMEOUT,
     )
     return _error(response) if response.status_code >= 400 else response.json()
 
@@ -101,7 +110,7 @@ def remove_from_cart(ctx: Context, dish_id: str) -> dict:
 def view_cart(ctx: Context) -> dict:
     """Show the items and total in the user's cart."""
     token = require_token(ctx)
-    response = httpx.get(f"{API}/api/cart", headers={"Authorization": f"Bearer {token}"})
+    response = httpx.get(f"{API}/api/cart", headers={"Authorization": f"Bearer {token}"}, timeout=TIMEOUT)
     return _error(response) if response.status_code >= 400 else response.json()
 
 
@@ -111,7 +120,11 @@ def view_cart(ctx: Context) -> dict:
 def preview_order(ctx: Context) -> dict:
     """Preview the current cart and get a confirmation id. Must be shown to the user before placing an order."""
     token = require_token(ctx)
-    response = httpx.post(f"{API}/api/orders/preview", headers={"Authorization": f"Bearer {token}"})
+    response = httpx.post(
+        f"{API}/api/orders/preview",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=TIMEOUT,
+    )
     return _error(response) if response.status_code >= 400 else response.json()
 
 
@@ -123,6 +136,7 @@ def place_order(ctx: Context, confirmation_id: str, extra_confirmed: bool = Fals
         f"{API}/api/orders/place",
         headers={"Authorization": f"Bearer {token}"},
         json={"confirmation_id": confirmation_id, "extra_confirmed": extra_confirmed},
+        timeout=TIMEOUT,
     )
     return _error(response) if response.status_code >= 400 else response.json()
 
@@ -131,7 +145,11 @@ def place_order(ctx: Context, confirmation_id: str, extra_confirmed: bool = Fals
 def track_order(ctx: Context, order_id: int) -> dict:
     """Get the current status of one of the user's orders."""
     token = require_token(ctx)
-    response = httpx.get(f"{API}/api/orders/{order_id}", headers={"Authorization": f"Bearer {token}"})
+    response = httpx.get(
+        f"{API}/api/orders/{order_id}",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=TIMEOUT,
+    )
     return _error(response) if response.status_code >= 400 else response.json()
 
 
@@ -139,7 +157,11 @@ def track_order(ctx: Context, order_id: int) -> dict:
 def cancel_order(ctx: Context, order_id: int) -> dict:
     """Cancel an order that has not yet reached PREPARING."""
     token = require_token(ctx)
-    response = httpx.post(f"{API}/api/orders/{order_id}/cancel", headers={"Authorization": f"Bearer {token}"})
+    response = httpx.post(
+        f"{API}/api/orders/{order_id}/cancel",
+        headers={"Authorization": f"Bearer {token}"},
+        timeout=TIMEOUT,
+    )
     return _error(response) if response.status_code >= 400 else response.json()
 
 
