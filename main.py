@@ -1,42 +1,17 @@
 import hashlib
 import hmac
 import secrets
-import sqlite3
 import time
 from math import asin, cos, radians, sin, sqrt
 
 from fastapi import FastAPI, Header, HTTPException
+from psycopg import IntegrityError
 from pydantic import BaseModel
 
+from db import get_conn, init_db
+
 app = FastAPI()
-DB = "twiggy.db"
-
-
-def get_conn():
-    conn = sqlite3.connect(DB)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-
-# Setup: confirmations table and the extra user columns (safe to run on every start)
-_setup = get_conn()
-_setup.execute(
-    "CREATE TABLE IF NOT EXISTS confirmations ("
-    "id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, restaurant_id TEXT NOT NULL, "
-    "total INTEGER NOT NULL, expires_at REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0)"
-)
-for column_sql in (
-    "ALTER TABLE users ADD COLUMN address TEXT NOT NULL DEFAULT ''",
-    "ALTER TABLE users ADD COLUMN email TEXT",
-    "ALTER TABLE users ADD COLUMN password_hash TEXT",
-):
-    try:
-        _setup.execute(column_sql)
-    except sqlite3.OperationalError:
-        pass  # column already exists
-_setup.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)")
-_setup.commit()
-_setup.close()
+init_db()
 
 
 # ---------- Passwords (standard library only) ----------
@@ -83,7 +58,7 @@ def create_eval_token(profile: EvalProfile):
              profile.address, profile.email, password_hash),
         )
         conn.commit()
-    except sqlite3.IntegrityError:
+    except IntegrityError:
         raise HTTPException(status_code=400, detail="email already registered")
     finally:
         conn.close()
@@ -203,12 +178,10 @@ def list_restaurants(
     results = []
     for row in rows:
         restaurant = dict(row)
-        # Prep time comes from the matching dishes only
         prep = conn.execute(
             f"SELECT MIN(d.prep_minutes) AS p FROM dishes d WHERE d.restaurant_id = ? AND {dish_where}",
             [restaurant["id"], *dish_params],
         ).fetchone()["p"] or 0
-        # Travel time from the city centre to the restaurant
         origin = CITY_CENTRES.get(city or restaurant["city"], CITY_CENTRES.get(restaurant["city"]))
         km = haversine_km(origin[0], origin[1], restaurant["lat"], restaurant["lng"])
         travel = round(km / TRAVEL_KMH * 60)
@@ -299,15 +272,11 @@ def add_to_cart(item: CartAdd, authorization: str | None = Header(default=None))
         (user["id"], item.dish_id),
     ).fetchone()
     if existing:
-        conn.execute(
-            "UPDATE cart_items SET quantity = quantity + ? WHERE id = ?",
-            (item.quantity, existing["id"]),
-        )
+        conn.execute("UPDATE cart_items SET quantity = quantity + ? WHERE id = ?",
+                     (item.quantity, existing["id"]))
     else:
-        conn.execute(
-            "INSERT INTO cart_items (user_id, dish_id, quantity) VALUES (?, ?, ?)",
-            (user["id"], item.dish_id, item.quantity),
-        )
+        conn.execute("INSERT INTO cart_items (user_id, dish_id, quantity) VALUES (?, ?, ?)",
+                     (user["id"], item.dish_id, item.quantity))
     conn.commit()
     conn.close()
     return {"added": item.dish_id, "quantity": item.quantity}
@@ -402,14 +371,13 @@ def place_order(body: ConfirmBody, authorization: str | None = Header(default=No
         conn.close()
         raise HTTPException(status_code=400, detail="order above 2000 needs extra_confirmed=true")
 
-    cur = conn.execute(
-        "INSERT INTO orders (user_id, restaurant_id, total, status) VALUES (?, ?, ?, 'PLACED')",
+    order_id = conn.execute(
+        "INSERT INTO orders (user_id, restaurant_id, total, status) VALUES (?, ?, ?, 'PLACED') RETURNING id",
         (user["id"], conf["restaurant_id"], conf["total"]),
-    )
+    ).fetchone()["id"]
     conn.execute("UPDATE confirmations SET used = 1 WHERE id = ?", (body.confirmation_id,))
     conn.execute("DELETE FROM cart_items WHERE user_id = ?", (user["id"],))
     conn.commit()
-    order_id = cur.lastrowid
     conn.close()
     return {"order_id": order_id, "status": "PLACED", "total": conf["total"]}
 
@@ -432,7 +400,7 @@ def simulated_status(order):
 def load_order(order_id: int, user_id: int):
     conn = get_conn()
     order = conn.execute(
-        "SELECT *, (julianday('now') - julianday(created_at)) * 1440 AS minutes_elapsed "
+        "SELECT *, EXTRACT(EPOCH FROM (now() - created_at)) / 60.0 AS minutes_elapsed "
         "FROM orders WHERE id = ? AND user_id = ?",
         (order_id, user_id),
     ).fetchone()
@@ -471,4 +439,4 @@ def cancel_order(order_id: int, authorization: str | None = Header(default=None)
 
 from genie import router as genie_router  # noqa: E402
 
-app.include_router(genie_router)
+app.include_router(genie_router)    
