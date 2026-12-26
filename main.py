@@ -145,6 +145,7 @@ def list_restaurants(
     cuisine: str | None = None,
     min_rating: float | None = None,
     veg_only: bool = False,
+    jain_only: bool = False,
     max_price: int | None = None,
     max_eta: int | None = None,
 ):
@@ -160,10 +161,12 @@ def list_restaurants(
         sql += " AND r.rating >= ?"
         params.append(min_rating)
 
-    # One dish must satisfy all dish filters together (veg AND under the price)
+    # One dish must satisfy all dish filters together (veg AND Jain AND under the price)
     dish_conditions, dish_params = [], []
     if veg_only:
         dish_conditions.append("d.veg_type = 'veg'")
+    if jain_only:
+        dish_conditions.append("d.veg_type = 'veg' AND d.jain_friendly = 1")
     if max_price is not None:
         dish_conditions.append("d.price <= ?")
         dish_params.append(max_price)
@@ -439,4 +442,4 @@ def cancel_order(order_id: int, authorization: str | None = Header(default=None)
 
 from genie import router as genie_router  # noqa: E402
 
-app.include_router(genie_router)    
+app.include_router(genie_router)

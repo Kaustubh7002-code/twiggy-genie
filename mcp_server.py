@@ -69,11 +69,13 @@ def search_restaurants(
     cuisine: str | None = None,
     min_rating: float | None = None,
     veg_only: bool = False,
+    jain_only: bool = False,
     max_price: int | None = None,
     max_eta: int | None = None,
 ) -> list[dict]:
-    """Search restaurants. Filters: city, cuisine, min_rating, veg_only, max_price (rupees, applies to dishes), max_eta (minutes, prep plus travel)."""
-    params = {"veg_only": str(veg_only).lower()}
+    """Search restaurants. Filters: city, cuisine, min_rating, veg_only, jain_only (Jain-friendly veg dishes),
+    max_price (rupees, applies to dishes), max_eta (minutes, prep plus travel)."""
+    params = {"veg_only": str(veg_only).lower(), "jain_only": str(jain_only).lower()}
     for key, value in {"city": city, "cuisine": cuisine, "min_rating": min_rating,
                        "max_price": max_price, "max_eta": max_eta}.items():
         if value is not None:
@@ -177,6 +179,6 @@ def cancel_order(ctx: Context, order_id: int) -> dict:
     return _error(response) if response.status_code >= 400 else response.json()
 
 
-# Module-level ASGI app: uvicorn imports this directly, so no __main__ block is needed
+# Module-level ASGI app: uvicorn imports this directly
 app = mcp.streamable_http_app()
 app.add_middleware(BearerAuth)
