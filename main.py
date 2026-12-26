@@ -1,3 +1,5 @@
+import hashlib
+import hmac
 import secrets
 import sqlite3
 import time
@@ -16,22 +18,42 @@ def get_conn():
     return conn
 
 
-# Setup: confirmations table, and the address column for users
+# Setup: confirmations table and the extra user columns (safe to run on every start)
 _setup = get_conn()
 _setup.execute(
     "CREATE TABLE IF NOT EXISTS confirmations ("
     "id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, restaurant_id TEXT NOT NULL, "
     "total INTEGER NOT NULL, expires_at REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0)"
 )
-try:
-    _setup.execute("ALTER TABLE users ADD COLUMN address TEXT NOT NULL DEFAULT ''")
-except sqlite3.OperationalError:
-    pass  # column already exists
+for column_sql in (
+    "ALTER TABLE users ADD COLUMN address TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN email TEXT",
+    "ALTER TABLE users ADD COLUMN password_hash TEXT",
+):
+    try:
+        _setup.execute(column_sql)
+    except sqlite3.OperationalError:
+        pass  # column already exists
+_setup.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email)")
 _setup.commit()
 _setup.close()
 
 
-# ---------- Sign-up, login and profile (M1) ----------
+# ---------- Passwords (standard library only) ----------
+
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 200_000)
+    return salt.hex() + "$" + digest.hex()
+
+
+def verify_password(password: str, stored: str) -> bool:
+    salt_hex, digest_hex = stored.split("$")
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), bytes.fromhex(salt_hex), 200_000)
+    return hmac.compare_digest(digest.hex(), digest_hex)
+
+
+# ---------- Sign-up, log-in and profile (M1) ----------
 
 class EvalProfile(BaseModel):
     diet: str
@@ -39,6 +61,8 @@ class EvalProfile(BaseModel):
     city: str
     budget: int = 500
     address: str = ""
+    email: str | None = None
+    password: str | None = None
 
 
 @app.post("/api/signup")
@@ -46,15 +70,39 @@ class EvalProfile(BaseModel):
 def create_eval_token(profile: EvalProfile):
     if profile.diet not in ("veg", "jain", "eggetarian", "nonveg"):
         raise HTTPException(status_code=400, detail="invalid diet")
+    if bool(profile.email) != bool(profile.password):
+        raise HTTPException(status_code=400, detail="send both email and password, or neither")
+    password_hash = hash_password(profile.password) if profile.password else None
     token = secrets.token_urlsafe(24)
     conn = get_conn()
-    conn.execute(
-        "INSERT INTO users (token, diet, allergens, city, budget, address) VALUES (?, ?, ?, ?, ?, ?)",
-        (token, profile.diet, ";".join(profile.allergens), profile.city, profile.budget, profile.address),
-    )
-    conn.commit()
-    conn.close()
+    try:
+        conn.execute(
+            "INSERT INTO users (token, diet, allergens, city, budget, address, email, password_hash) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (token, profile.diet, ";".join(profile.allergens), profile.city, profile.budget,
+             profile.address, profile.email, password_hash),
+        )
+        conn.commit()
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=400, detail="email already registered")
+    finally:
+        conn.close()
     return {"token": token}
+
+
+class LoginBody(BaseModel):
+    email: str
+    password: str
+
+
+@app.post("/api/login")
+def login(body: LoginBody):
+    conn = get_conn()
+    user = conn.execute("SELECT * FROM users WHERE email = ?", (body.email,)).fetchone()
+    conn.close()
+    if user is None or not user["password_hash"] or not verify_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="invalid email or password")
+    return {"token": user["token"]}
 
 
 def get_user(authorization: str | None):
@@ -73,7 +121,7 @@ def me(authorization: str | None = Header(default=None)):
     user = get_user(authorization)
     return {
         "id": user["id"], "diet": user["diet"], "city": user["city"],
-        "budget": user["budget"], "address": user["address"],
+        "budget": user["budget"], "address": user["address"], "email": user["email"],
     }
 
 
