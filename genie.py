@@ -60,7 +60,7 @@ TOOLS = [
 ]
 
 
-def mcp_call(token: str, tool: str, args: dict):
+def _mcp_call(token: str, tool: str, args: dict):
     """Calls one MCP tool over Streamable HTTP, the same way Claude or ChatGPT would."""
     headers = {
         "Authorization": f"Bearer {token}",
@@ -105,6 +105,14 @@ def mcp_call(token: str, tool: str, args: dict):
             return {"error": "empty MCP result"}
         return values[0] if len(values) == 1 else values
     return {"error": "no MCP response"}
+
+
+def mcp_call(token: str, tool: str, args: dict):
+    """Wraps the MCP call so a sleeping or unreachable MCP server returns an error, not a crash."""
+    try:
+        return _mcp_call(token, tool, args)
+    except Exception as e:
+        return {"error": f"Could not reach the MCP server: {e}"}
 
 
 def run_tool(name: str, args: dict, token: str) -> dict:
