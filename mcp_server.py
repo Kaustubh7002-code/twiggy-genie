@@ -35,10 +35,33 @@ class BearerAuth(BaseHTTPMiddleware):
         return await call_next(request)
 
 
+def _error(response) -> dict:
+    try:
+        return {"error": response.json().get("detail", "failed")}
+    except ValueError:
+        return {"error": "failed"}
+
+
+# ---------- Public tools (no login needed) ----------
+
 @mcp.tool()
-def search_restaurants(city: str | None = None) -> list[dict]:
-    """Search Twiggy restaurants, optionally filtered by city."""
-    params = {"city": city} if city else {}
+def search_restaurants(
+    city: str | None = None,
+    cuisine: str | None = None,
+    min_rating: float | None = None,
+    veg_only: bool = False,
+    max_price: int | None = None,
+) -> list[dict]:
+    """Search restaurants. Filters: city, cuisine, min_rating, veg_only, max_price (rupees, applies to dishes)."""
+    params = {"veg_only": str(veg_only).lower()}
+    if city:
+        params["city"] = city
+    if cuisine:
+        params["cuisine"] = cuisine
+    if min_rating is not None:
+        params["min_rating"] = min_rating
+    if max_price is not None:
+        params["max_price"] = max_price
     response = httpx.get(f"{API}/api/restaurants", params=params)
     response.raise_for_status()
     return response.json()
@@ -52,6 +75,8 @@ def get_menu(restaurant_id: str) -> dict:
     return response.json()
 
 
+# ---------- Cart tools (login needed) ----------
+
 @mcp.tool()
 def add_to_cart(ctx: Context, dish_id: str, quantity: int = 1) -> dict:
     """Add a dish to the user's cart. Server checks diet, allergens and restaurant status."""
@@ -61,22 +86,36 @@ def add_to_cart(ctx: Context, dish_id: str, quantity: int = 1) -> dict:
         headers={"Authorization": f"Bearer {token}"},
         json={"dish_id": dish_id, "quantity": quantity},
     )
-    if response.status_code >= 400:
-        return {"error": response.json().get("detail", "failed")}
-    return response.json()
+    return _error(response) if response.status_code >= 400 else response.json()
 
+
+@mcp.tool()
+def remove_from_cart(ctx: Context, dish_id: str) -> dict:
+    """Remove a dish from the user's cart."""
+    token = require_token(ctx)
+    response = httpx.delete(
+        f"{API}/api/cart/items/{dish_id}",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    return _error(response) if response.status_code >= 400 else response.json()
+
+
+@mcp.tool()
+def view_cart(ctx: Context) -> dict:
+    """Show the items and total in the user's cart."""
+    token = require_token(ctx)
+    response = httpx.get(f"{API}/api/cart", headers={"Authorization": f"Bearer {token}"})
+    return _error(response) if response.status_code >= 400 else response.json()
+
+
+# ---------- Order tools (login needed) ----------
 
 @mcp.tool()
 def preview_order(ctx: Context) -> dict:
     """Preview the current cart and get a confirmation id. Must be shown to the user before placing an order."""
     token = require_token(ctx)
-    response = httpx.post(
-        f"{API}/api/orders/preview",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    if response.status_code >= 400:
-        return {"error": response.json().get("detail", "failed")}
-    return response.json()
+    response = httpx.post(f"{API}/api/orders/preview", headers={"Authorization": f"Bearer {token}"})
+    return _error(response) if response.status_code >= 400 else response.json()
 
 
 @mcp.tool()
@@ -88,44 +127,23 @@ def place_order(ctx: Context, confirmation_id: str, extra_confirmed: bool = Fals
         headers={"Authorization": f"Bearer {token}"},
         json={"confirmation_id": confirmation_id, "extra_confirmed": extra_confirmed},
     )
-    if response.status_code >= 400:
-        return {"error": response.json().get("detail", "failed")}
-    return response.json()
+    return _error(response) if response.status_code >= 400 else response.json()
 
 
 @mcp.tool()
 def track_order(ctx: Context, order_id: int) -> dict:
     """Get the current status of one of the user's orders."""
     token = require_token(ctx)
-    response = httpx.get(
-        f"{API}/api/orders/{order_id}",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    if response.status_code >= 400:
-        return {"error": response.json().get("detail", "failed")}
-    return response.json()
+    response = httpx.get(f"{API}/api/orders/{order_id}", headers={"Authorization": f"Bearer {token}"})
+    return _error(response) if response.status_code >= 400 else response.json()
 
 
 @mcp.tool()
 def cancel_order(ctx: Context, order_id: int) -> dict:
     """Cancel an order that has not yet reached PREPARING."""
     token = require_token(ctx)
-    response = httpx.post(
-        f"{API}/api/orders/{order_id}/cancel",
-        headers={"Authorization": f"Bearer {token}"},
-    )
-    if response.status_code >= 400:
-        return {"error": response.json().get("detail", "failed")}
-    return response.json()
-
-@mcp.tool()
-def remove_from_cart(ctx: Context, dish_id: str) -> dict:
-    """Remove a dish from the user's cart."""
-    token = require_token(ctx)
-    response = httpx.delete(f"{API}/api/cart/items/{dish_id}", headers={"Authorization": f"Bearer {token}"})
-    if response.status_code >= 400:
-        return {"error": response.json().get("detail", "failed")}
-    return response.json()
+    response = httpx.post(f"{API}/api/orders/{order_id}/cancel", headers={"Authorization": f"Bearer {token}"})
+    return _error(response) if response.status_code >= 400 else response.json()
 
 
 if __name__ == "__main__":

@@ -1,6 +1,8 @@
-import sqlite3
 import secrets
-from fastapi import FastAPI, HTTPException
+import sqlite3
+import time
+
+from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
 
 app = FastAPI()
@@ -12,6 +14,19 @@ def get_conn():
     conn.row_factory = sqlite3.Row
     return conn
 
+
+# Confirmations are stored so each preview can be used only once and only until it expires
+_setup = get_conn()
+_setup.execute(
+    "CREATE TABLE IF NOT EXISTS confirmations ("
+    "id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, restaurant_id TEXT NOT NULL, "
+    "total INTEGER NOT NULL, expires_at REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0)"
+)
+_setup.commit()
+_setup.close()
+
+
+# ---------- Auth and test users ----------
 
 class EvalProfile(BaseModel):
     diet: str
@@ -35,19 +50,6 @@ def create_eval_token(profile: EvalProfile):
     return {"token": token}
 
 
-@app.get("/api/restaurants")
-def list_restaurants(city: str | None = None):
-    conn = get_conn()
-    if city:
-        rows = conn.execute("SELECT * FROM restaurants WHERE city = ?", (city,)).fetchall()
-    else:
-        rows = conn.execute("SELECT * FROM restaurants").fetchall()
-    conn.close()
-    return [dict(r) for r in rows]
-
-from fastapi import Header
-
-
 def get_user(authorization: str | None):
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="missing token")
@@ -58,6 +60,72 @@ def get_user(authorization: str | None):
         raise HTTPException(status_code=401, detail="invalid token")
     return dict(user)
 
+
+@app.get("/api/me")
+def me(authorization: str | None = Header(default=None)):
+    user = get_user(authorization)
+    return {"id": user["id"], "diet": user["diet"], "city": user["city"], "budget": user["budget"]}
+
+
+# ---------- Restaurants and menus ----------
+
+@app.get("/api/restaurants")
+def list_restaurants(
+    city: str | None = None,
+    cuisine: str | None = None,
+    min_rating: float | None = None,
+    veg_only: bool = False,
+    max_price: int | None = None,
+):
+    sql = "SELECT r.* FROM restaurants r WHERE 1=1"
+    params = []
+    if city:
+        sql += " AND r.city = ?"
+        params.append(city)
+    if cuisine:
+        sql += " AND LOWER(r.cuisine) = LOWER(?)"
+        params.append(cuisine)
+    if min_rating is not None:
+        sql += " AND r.rating >= ?"
+        params.append(min_rating)
+
+    # A single dish must satisfy all dish filters together (veg AND under the price)
+    dish_conditions = []
+    dish_params = []
+    if veg_only:
+        dish_conditions.append("d.veg_type = 'veg'")
+    if max_price is not None:
+        dish_conditions.append("d.price <= ?")
+        dish_params.append(max_price)
+    if dish_conditions:
+        sql += (" AND EXISTS (SELECT 1 FROM dishes d WHERE d.restaurant_id = r.id AND "
+                + " AND ".join(dish_conditions) + ")")
+        params.extend(dish_params)
+
+    sql += " ORDER BY r.rating DESC"
+    conn = get_conn()
+    rows = conn.execute(sql, params).fetchall()
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+@app.get("/api/restaurants/{restaurant_id}/menu")
+def get_menu(restaurant_id: str):
+    conn = get_conn()
+    restaurant = conn.execute("SELECT * FROM restaurants WHERE id = ?", (restaurant_id,)).fetchone()
+    if restaurant is None:
+        conn.close()
+        raise HTTPException(status_code=404, detail="restaurant not found")
+    rows = conn.execute(
+        "SELECT id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes "
+        "FROM dishes WHERE restaurant_id = ?",
+        (restaurant_id,),
+    ).fetchall()
+    conn.close()
+    return {"restaurant": dict(restaurant), "dishes": [dict(r) for r in rows]}
+
+
+# ---------- Cart ----------
 
 def dish_problem(dish, user):
     """Returns a reason if the dish breaks the user's rules, otherwise None."""
@@ -101,6 +169,7 @@ def add_to_cart(item: CartAdd, authorization: str | None = Header(default=None))
     if problem:
         conn.close()
         raise HTTPException(status_code=400, detail=problem)
+
     # A cart holds items from one restaurant only
     other = conn.execute(
         "SELECT 1 FROM cart_items c JOIN dishes d ON c.dish_id = d.id "
@@ -110,7 +179,7 @@ def add_to_cart(item: CartAdd, authorization: str | None = Header(default=None))
     if other:
         conn.close()
         raise HTTPException(status_code=400, detail="cart already has items from another restaurant")
-    
+
     existing = conn.execute(
         "SELECT id FROM cart_items WHERE user_id = ? AND dish_id = ?",
         (user["id"], item.dish_id),
@@ -130,6 +199,16 @@ def add_to_cart(item: CartAdd, authorization: str | None = Header(default=None))
     return {"added": item.dish_id, "quantity": item.quantity}
 
 
+@app.delete("/api/cart/items/{dish_id}")
+def remove_from_cart(dish_id: str, authorization: str | None = Header(default=None)):
+    user = get_user(authorization)
+    conn = get_conn()
+    conn.execute("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?", (user["id"], dish_id))
+    conn.commit()
+    conn.close()
+    return {"removed": dish_id}
+
+
 @app.get("/api/cart")
 def view_cart(authorization: str | None = Header(default=None)):
     user = get_user(authorization)
@@ -144,38 +223,8 @@ def view_cart(authorization: str | None = Header(default=None)):
     total = sum(i["price"] * i["quantity"] for i in items)
     return {"items": items, "total": total}
 
-@app.get("/api/restaurants/{restaurant_id}/menu")
-def get_menu(restaurant_id: str):
-    conn = get_conn()
-    restaurant = conn.execute("SELECT * FROM restaurants WHERE id = ?", (restaurant_id,)).fetchone()
-    if restaurant is None:
-        conn.close()
-        raise HTTPException(status_code=404, detail="restaurant not found")
-    rows = conn.execute(
-        "SELECT id, name, veg_type, jain_friendly, spice_level, allergens, price, prep_minutes "
-        "FROM dishes WHERE restaurant_id = ?",
-        (restaurant_id,),
-    ).fetchall()
-    conn.close()
-    return {"restaurant": dict(restaurant), "dishes": [dict(r) for r in rows]}
 
-import time
-
-
-class ConfirmBody(BaseModel):
-    confirmation_id: str
-    extra_confirmed: bool = False
-
-
-conn = get_conn()
-conn.execute(
-    "CREATE TABLE IF NOT EXISTS confirmations ("
-    "id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, restaurant_id TEXT NOT NULL, "
-    "total INTEGER NOT NULL, expires_at REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0)"
-)
-conn.commit()
-conn.close()
-
+# ---------- Orders ----------
 
 @app.post("/api/orders/preview")
 def preview_order(authorization: str | None = Header(default=None)):
@@ -193,6 +242,7 @@ def preview_order(authorization: str | None = Header(default=None)):
     if not all(r["is_open"] for r in rows):
         conn.close()
         raise HTTPException(status_code=400, detail="restaurant is closed")
+
     items = [dict(r) for r in rows]
     total = sum(i["price"] * i["quantity"] for i in items)
     confirmation_id = secrets.token_urlsafe(16)
@@ -210,6 +260,11 @@ def preview_order(authorization: str | None = Header(default=None)):
         "over_budget": total > user["budget"],
         "expires_in_seconds": 300,
     }
+
+
+class ConfirmBody(BaseModel):
+    confirmation_id: str
+    extra_confirmed: bool = False
 
 
 @app.post("/api/orders/place")
@@ -232,6 +287,7 @@ def place_order(body: ConfirmBody, authorization: str | None = Header(default=No
     if conf["total"] > 2000 and not body.extra_confirmed:
         conn.close()
         raise HTTPException(status_code=400, detail="order above 2000 needs extra_confirmed=true")
+
     cur = conn.execute(
         "INSERT INTO orders (user_id, restaurant_id, total, status) VALUES (?, ?, ?, 'PLACED')",
         (user["id"], conf["restaurant_id"], conf["total"]),
@@ -242,6 +298,7 @@ def place_order(body: ConfirmBody, authorization: str | None = Header(default=No
     order_id = cur.lastrowid
     conn.close()
     return {"order_id": order_id, "status": "PLACED", "total": conf["total"]}
+
 
 def simulated_status(order):
     if order["status"] == "CANCELLED":
@@ -287,8 +344,7 @@ def track_order(order_id: int, authorization: str | None = Header(default=None))
 def cancel_order(order_id: int, authorization: str | None = Header(default=None)):
     user = get_user(authorization)
     order = load_order(order_id, user["id"])
-    status = simulated_status(order)
-    if status not in ("PLACED", "ACCEPTED"):
+    if simulated_status(order) not in ("PLACED", "ACCEPTED"):
         raise HTTPException(status_code=400, detail="order can no longer be cancelled")
     conn = get_conn()
     conn.execute("UPDATE orders SET status = 'CANCELLED' WHERE id = ?", (order_id,))
@@ -296,20 +352,9 @@ def cancel_order(order_id: int, authorization: str | None = Header(default=None)
     conn.close()
     return {"order_id": order_id, "status": "CANCELLED"}
 
-@app.get("/api/me")
-def me(authorization: str | None = Header(default=None)):
-    user = get_user(authorization)
-    return {"id": user["id"], "diet": user["diet"], "city": user["city"], "budget": user["budget"]}
 
-from genie import router as genie_router
+# ---------- Genie (chat page, chat API, confirm API) ----------
+
+from genie import router as genie_router  # noqa: E402
 
 app.include_router(genie_router)
-
-@app.delete("/api/cart/items/{dish_id}")
-def remove_from_cart(dish_id: str, authorization: str | None = Header(default=None)):
-    user = get_user(authorization)
-    conn = get_conn()
-    conn.execute("DELETE FROM cart_items WHERE user_id = ? AND dish_id = ?", (user["id"], dish_id))
-    conn.commit()
-    conn.close()
-    return {"removed": dish_id}
