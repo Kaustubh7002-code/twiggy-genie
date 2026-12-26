@@ -1,7 +1,6 @@
 import json
 import os
 import re
-import time
 from pathlib import Path
 
 import httpx
@@ -186,24 +185,18 @@ def genie_page():
 
 
 def _gemini(messages, with_tools: bool):
-    """Calls Gemini. On a per-minute rate limit (429), waits and retries instead of failing at once."""
     body = {"model": MODEL, "messages": messages}
     if with_tools:
         body["tools"] = TOOLS
         body["tool_choice"] = "auto"
-    for attempt in range(4):
-        try:
-            r = httpx.post(LLM_URL, timeout=60,
-                           headers={"Authorization": f"Bearer {LLM_KEY}"}, json=body)
-        except Exception as e:
-            raise HTTPException(status_code=502, detail=f"Could not reach Gemini: {e}")
-        if r.status_code == 429 and attempt < 3:
-            time.sleep(20 * (attempt + 1))  # 20s, 40s, 60s
-            continue
-        if r.status_code >= 400:
-            raise HTTPException(status_code=502, detail=f"Gemini error {r.status_code}: {r.text[:300]}")
-        return r.json()["choices"][0]["message"]
-    raise HTTPException(status_code=502, detail="Gemini is busy right now. Please wait a minute and try again.")
+    try:
+        r = httpx.post(LLM_URL, timeout=40,
+                       headers={"Authorization": f"Bearer {LLM_KEY}"}, json=body)
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not reach Gemini: {e}")
+    if r.status_code >= 400:
+        raise HTTPException(status_code=502, detail=f"Gemini error {r.status_code}: {r.text[:300]}")
+    return r.json()["choices"][0]["message"]
 
 
 def _chat_steps(body: ChatIn, authorization: str | None):
