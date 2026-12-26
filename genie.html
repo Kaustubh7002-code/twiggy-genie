@@ -667,5 +667,49 @@ $("msg").addEventListener("keydown", e => { if (e.key === "Enter") sendMsg(); })
 $("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
 setReady(false);
 </script>
+<script>
+(function () {
+  const card = document.createElement("section");
+  card.className = "card";
+  card.innerHTML =
+    '<div class="card-title">Suggested right now</div>' +
+    '<div id="suggList"><div class="empty-cart">Press the button for ideas for this time of day.</div></div>' +
+    '<button class="btn-ghost" id="suggBtn">Show suggestions</button>';
+  document.querySelector("aside.side").prepend(card);
+
+  async function loadSuggestions() {
+    const headers = token ? authHeaders() : {};
+    const r = await fetch("/api/suggestions", { headers });
+    const j = await r.json();
+    const list = document.getElementById("suggList");
+    list.innerHTML = "";
+    const head = document.createElement("div");
+    head.className = "tag";
+    head.style.marginBottom = "10px";
+    head.textContent = "Good for " + j.time_slot + " in " + j.city;
+    list.appendChild(head);
+    if (!j.suggestions.length) {
+      list.append("No matching dishes open right now.");
+      return;
+    }
+    j.suggestions.forEach(s => {
+      const b = document.createElement("button");
+      b.className = "chip-btn";
+      b.style.display = "block";
+      b.style.width = "100%";
+      b.style.marginBottom = "6px";
+      b.style.textAlign = "left";
+      b.textContent = s.name + " from " + s.restaurant + " · ₹" + s.price;
+      b.onclick = () => {
+        document.getElementById("msg").value = "Add " + s.name + " from " + s.restaurant + " to my cart";
+        document.getElementById("msg").focus();
+      };
+      list.appendChild(b);
+    });
+  }
+
+  document.getElementById("suggBtn").onclick = loadSuggestions;
+})();
+</script>
 </body>
 </html>

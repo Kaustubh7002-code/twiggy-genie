@@ -443,3 +443,7 @@ def cancel_order(order_id: int, authorization: str | None = Header(default=None)
 from genie import router as genie_router  # noqa: E402
 
 app.include_router(genie_router)
+
+from suggestions import router as suggestions_router  # noqa: E402
+
+app.include_router(suggestions_router)
