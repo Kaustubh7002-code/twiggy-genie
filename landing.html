@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Twiggy Genie · Order food by chatting</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%23ff7a1a'/><text x='50' y='68' font-size='58' text-anchor='middle' fill='%231a1205' font-family='Arial' font-weight='700'>T</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #07080f;
+    --panel: rgba(255,255,255,.04);
+    --line: rgba(255,255,255,.10);
+    --ink: #f5f6fa;
+    --muted: #9aa3b8;
+    --orange: #ff7a1a;
+    --pink: #ff3d7f;
+    --violet: #8b5cf6;
+    --cyan: #22d3ee;
+    --ok: #22c55e;
+    --danger: #fb7185;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    color: var(--ink);
+    background: var(--bg);
+    overflow-x: hidden;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; z-index: -1;
+    background:
+      radial-gradient(700px 500px at 15% 0%, rgba(255,122,26,.35), transparent 60%),
+      radial-gradient(600px 500px at 90% 10%, rgba(255,61,127,.28), transparent 60%),
+      radial-gradient(800px 600px at 50% 110%, rgba(139,92,246,.30), transparent 60%);
+  }
+
+  .nav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 6vw; max-width: 1200px; margin: 0 auto;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 18px; }
+  .logo {
+    width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center;
+    font-weight: 800; color: #1a1205;
+    background: linear-gradient(135deg, var(--orange), var(--pink));
+    box-shadow: 0 10px 30px rgba(255,61,127,.35);
+  }
+  .nav-links { display: flex; gap: 22px; font-size: 14px; }
+  .nav-links a { color: var(--muted); text-decoration: none; }
+  .nav-links a:hover { color: var(--ink); }
+
+  .hero { text-align: center; max-width: 860px; margin: 0 auto; padding: 70px 6vw 40px; }
+  .pill {
+    display: inline-block; font-size: 13px; color: #ffd6b8; padding: 7px 14px;
+    border: 1px solid rgba(255,122,26,.45); border-radius: 999px;
+    background: rgba(255,122,26,.10); margin-bottom: 26px;
+  }
+  h1 { font-size: clamp(40px, 7vw, 68px); line-height: 1.05; letter-spacing: -.03em; margin: 0 0 20px; font-weight: 800; }
+  .grad {
+    background: linear-gradient(90deg, var(--orange), var(--pink), var(--violet));
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .lead { color: var(--muted); font-size: 18px; line-height: 1.65; margin: 0 auto 34px; max-width: 620px; }
+
+  .cta { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+  .btn {
+    font: inherit; font-weight: 700; font-size: 16px; border: 0; cursor: pointer;
+    padding: 15px 30px; border-radius: 14px; transition: transform .15s, box-shadow .15s;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn-main {
+    color: #1a1205; background: linear-gradient(135deg, var(--orange), var(--pink));
+    box-shadow: 0 14px 36px rgba(255,61,127,.35);
+  }
+  .btn-ghost { color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--line); }
+
+  .features {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px;
+    max-width: 1100px; margin: 60px auto 0; padding: 0 6vw;
+  }
+  .feature {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 26px;
+    backdrop-filter: blur(12px);
+  }
+  .icon {
+    width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center;
+    font-size: 22px; margin-bottom: 16px;
+  }
+  .i1 { background: linear-gradient(135deg, rgba(255,122,26,.25), rgba(255,122,26,.05)); }
+  .i2 { background: linear-gradient(135deg, rgba(255,61,127,.25), rgba(255,61,127,.05)); }
+  .i3 { background: linear-gradient(135deg, rgba(139,92,246,.25), rgba(139,92,246,.05)); }
+  .feature h3 { margin: 0 0 8px; font-size: 18px; }
+  .feature p { margin: 0; color: var(--muted); line-height: 1.6; font-size: 15px; }
+
+  .steps { max-width: 1000px; margin: 70px auto 0; padding: 0 6vw; text-align: center; }
+  .steps h2 { font-size: 30px; letter-spacing: -.02em; margin: 0 0 30px; }
+  .step-row { display: flex; justify-content: center; align-items: stretch; gap: 14px; flex-wrap: wrap; }
+  .step {
+    flex: 1; min-width: 200px; max-width: 280px; padding: 22px; border-radius: 18px;
+    border: 1px solid var(--line); background: var(--panel);
+  }
+  .num {
+    width: 36px; height: 36px; margin: 0 auto 12px; border-radius: 50%; display: grid; place-items: center;
+    font-weight: 800; color: #0b0d12; background: linear-gradient(135deg, var(--cyan), var(--violet));
+  }
+  .step b { display: block; margin-bottom: 6px; }
+  .step span { color: var(--muted); font-size: 14px; line-height: 1.5; }
+
+  footer {
+    margin: 80px auto 0; padding: 26px 6vw; border-top: 1px solid var(--line); max-width: 1200px;
+    display: flex; justify-content: space-between; gap: 14px; flex-wrap: wrap;
+    color: var(--muted); font-size: 14px;
+  }
+  footer a { color: var(--muted); text-decoration: none; margin-left: 18px; }
+  footer a:hover { color: var(--ink); }
+
+  .modal-bg {
+    position: fixed; inset: 0; background: rgba(4,5,10,.72); backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    width: 100%; max-width: 420px; max-height: 92vh; overflow-y: auto;
+    background: #11131c; border: 1px solid var(--line); border-radius: 24px; padding: 30px;
+    box-shadow: 0 30px 80px rgba(0,0,0,.6);
+  }
+  .modal h2 { margin: 0 0 6px; font-size: 24px; letter-spacing: -.02em; }
+  .modal .sub { color: var(--muted); font-size: 14px; margin: 0 0 22px; line-height: 1.5; }
+  .label { display: block; font-size: 12px; color: var(--muted); font-weight: 600; margin: 14px 0 6px; }
+  .field {
+    width: 100%; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line);
+    background: #0b0d14; color: var(--ink); font: inherit; font-size: 15px; outline: none;
+  }
+  .field:focus { border-color: var(--pink); box-shadow: 0 0 0 4px rgba(255,61,127,.15); }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .checks label {
+    font-size: 13px; padding: 7px 12px; border-radius: 999px; cursor: pointer;
+    background: #0b0d14; border: 1px solid var(--line); color: var(--ink);
+  }
+  .checks input { margin-right: 6px; accent-color: var(--pink); }
+  .submit {
+    width: 100%; margin-top: 22px; padding: 14px; border: 0; border-radius: 14px; cursor: pointer;
+    font: inherit; font-weight: 700; font-size: 16px; color: #1a1205;
+    background: linear-gradient(135deg, var(--orange), var(--pink));
+  }
+  .submit:disabled { opacity: .5; cursor: not-allowed; }
+  .msg { min-height: 20px; font-size: 14px; margin-top: 14px; color: var(--danger); }
+  .msg.ok { color: var(--ok); }
+  .switch {
+    margin: 22px 0 0; text-align: center; font-size: 14px; color: var(--muted);
+    padding-top: 18px; border-top: 1px solid var(--line);
+  }
+  .link {
+    background: none; border: 0; color: var(--cyan); font: inherit; font-weight: 600;
+    cursor: pointer; padding: 0; margin-left: 4px;
+  }
+  .close {
+    float: right; background: none; border: 0; color: var(--muted); font-size: 22px; cursor: pointer; line-height: 1;
+  }
+
+  @media (max-width: 860px) {
+    .features { grid-template-columns: 1fr; }
+    .nav-links { display: none; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="nav">
+  <div class="brand"><div class="logo">T</div> Twiggy Genie</div>
+  <div class="nav-links">
+    <a href="/docs">API docs</a>
+    <a href="https://github.com/Kaustubh7002-code/twiggy-genie">GitHub</a>
+  </div>
+</nav>
+
+<section class="hero">
+  <span class="pill">AI food ordering · Built on MCP</span>
+  <h1>Welcome to <span class="grad">Twiggy Genie</span></h1>
+  <p class="lead">Tell Genie what you're craving in plain words. It checks your diet and allergies, fills your cart, and nothing is ordered until you confirm.</p>
+  <div class="cta">
+    <button class="btn btn-main" onclick="openLogin()">Get started</button>
+    <button class="btn btn-ghost" onclick="openSignup()">Sign up</button>
+  </div>
+</section>
+
+<section class="features">
+  <div class="feature">
+    <div class="icon i1">💬</div>
+    <h3>Chat to order</h3>
+    <p>Describe what you want, like "something spicy under ₹300, no peanuts". Genie searches and builds your cart.</p>
+  </div>
+  <div class="feature">
+    <div class="icon i2">🛡️</div>
+    <h3>Safe by design</h3>
+    <p>Your diet and allergens are checked on every dish before it can enter your cart.</p>
+  </div>
+  <div class="feature">
+    <div class="icon i3">✅</div>
+    <h3>You confirm</h3>
+    <p>Each order shows a preview with the total. It is placed only when you press confirm.</p>
+  </div>
+</section>
+
+<section class="steps">
+  <h2>How it works</h2>
+  <div class="step-row">
+    <div class="step"><div class="num">1</div><b>Tell Genie</b><span>Say what you want to eat, in your own words.</span></div>
+    <div class="step"><div class="num">2</div><b>Review your cart</b><span>See the items, prices and total before anything is ordered.</span></div>
+    <div class="step"><div class="num">3</div><b>Confirm</b><span>Press confirm and your order is placed.</span></div>
+  </div>
+</section>
+
+<footer>
+  <span>© Twiggy Genie</span>
+  <span>
+    <a href="/docs">API docs</a>
+    <a href="https://github.com/Kaustubh7002-code/twiggy-genie">GitHub</a>
+    <a href="https://twiggy-mcp-l0bx.onrender.com/health">Service status</a>
+  </span>
+</footer>
+
+<div class="modal-bg" id="loginModal">
+  <div class="modal">
+    <button class="close" onclick="closeAll()">×</button>
+    <h2>Welcome back</h2>
+    <p class="sub">Log in to start ordering with Genie.</p>
+    <label class="label" for="li_email">Email</label>
+    <input id="li_email" class="field" type="email" autocomplete="username">
+    <label class="label" for="li_pass">Password</label>
+    <input id="li_pass" class="field" type="password" autocomplete="current-password">
+    <button class="submit" id="li_btn" onclick="login()">Log in</button>
+    <div class="msg" id="li_msg"></div>
+    <div class="switch">Don't have an account? <button class="link" onclick="openSignup()">Sign up</button></div>
+  </div>
+</div>
+
+<div class="modal-bg" id="signupModal">
+  <div class="modal">
+    <button class="close" onclick="closeAll()">×</button>
+    <h2>Create your account</h2>
+    <p class="sub">Your profile is used for every order Genie places for you.</p>
+    <label class="label" for="su_email">Email</label>
+    <input id="su_email" class="field" type="email" autocomplete="off">
+    <label class="label" for="su_pass">Password</label>
+    <input id="su_pass" class="field" type="password" placeholder="At least 6 characters" autocomplete="new-password">
+    <label class="label" for="su_address">Delivery address</label>
+    <input id="su_address" class="field" type="text" placeholder="e.g. 12 MG Road, Bengaluru" autocomplete="off">
+    <label class="label" for="su_city">City</label>
+    <select id="su_city" class="field">
+      <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+      <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+    </select>
+    <label class="label" for="su_diet">Diet</label>
+    <select id="su_diet" class="field">
+      <option value="veg">Vegetarian</option>
+      <option value="jain">Jain</option>
+      <option value="eggetarian">Eggetarian</option>
+      <option value="nonveg">Non-vegetarian</option>
+    </select>
+    <label class="label">Allergens to avoid</label>
+    <div class="checks">
+      <label><input type="checkbox" name="allergen" value="peanut">Peanut</label>
+      <label><input type="checkbox" name="allergen" value="gluten">Gluten</label>
+      <label><input type="checkbox" name="allergen" value="tree_nut">Tree nut</label>
+      <label><input type="checkbox" name="allergen" value="dairy">Dairy</label>
+    </div>
+    <label class="label" for="su_budget">Default budget (₹)</label>
+    <input id="su_budget" class="field" type="number" min="1" value="500">
+    <button class="submit" id="su_btn" onclick="signup()">Create account</button>
+    <div class="msg" id="su_msg"></div>
+    <div class="switch">Already have an account? <button class="link" onclick="openLogin()">Log in</button></div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+function closeAll() {
+  $("loginModal").classList.remove("open");
+  $("signupModal").classList.remove("open");
+}
+function openLogin() {
+  $("signupModal").classList.remove("open");
+  $("li_msg").textContent = "";
+  $("loginModal").classList.add("open");
+  $("li_email").focus();
+}
+function openSignup() {
+  $("loginModal").classList.remove("open");
+  $("su_msg").textContent = "";
+  $("signupModal").classList.add("open");
+  $("su_email").focus();
+}
+
+async function login() {
+  const email = $("li_email").value.trim();
+  const password = $("li_pass").value;
+  const msg = $("li_msg");
+  msg.className = "msg";
+  if (!email || !password) { msg.textContent = "Enter your email and password."; return; }
+  $("li_btn").disabled = true;
+  try {
+    const r = await fetch("/api/login", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      msg.textContent = j.detail === "invalid email or password"
+        ? "No account matches that email and password. Sign up below if you're new."
+        : (j.detail || "Log in failed.");
+      return;
+    }
+    sessionStorage.setItem("twiggy_token", j.token);
+    sessionStorage.setItem("twiggy_email", email);
+    location.href = "/genie";
+  } catch (e) {
+    msg.textContent = "Could not reach the server. Please try again.";
+  } finally {
+    $("li_btn").disabled = false;
+  }
+}
+
+async function signup() {
+  const email = $("su_email").value.trim();
+  const password = $("su_pass").value;
+  const address = $("su_address").value.trim();
+  const budget = parseInt($("su_budget").value, 10);
+  const allergens = [...document.querySelectorAll('input[name="allergen"]:checked')].map(x => x.value);
+  const msg = $("su_msg");
+  msg.className = "msg";
+  if (!email || !password || !address) { msg.textContent = "Email, password and address are required."; return; }
+  if (password.length < 6) { msg.textContent = "Password must be at least 6 characters."; return; }
+  if (!budget || budget < 1) { msg.textContent = "Enter a budget in rupees."; return; }
+  $("su_btn").disabled = true;
+  try {
+    const r = await fetch("/api/signup", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ diet: $("su_diet").value, allergens, city: $("su_city").value, budget, address, email, password }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { msg.textContent = j.detail || "Sign up failed."; return; }
+    msg.className = "msg ok";
+    msg.textContent = "Account created. Log in with your email and password.";
+    $("li_email").value = email;
+    setTimeout(openLogin, 1000);
+  } catch (e) {
+    msg.textContent = "Could not reach the server. Please try again.";
+  } finally {
+    $("su_btn").disabled = false;
+  }
+}
+
+document.querySelectorAll(".modal-bg").forEach(bg =>
+  bg.addEventListener("click", e => { if (e.target === bg) closeAll(); }));
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeAll(); });
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && $("loginModal").classList.contains("open")) login();
+});
+</script>
+</body>
+</html>

@@ -3,8 +3,10 @@ import hmac
 import secrets
 import time
 from math import asin, cos, radians, sin, sqrt
+from pathlib import Path
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import FileResponse
 from psycopg import IntegrityError
 from pydantic import BaseModel
 
@@ -12,6 +14,13 @@ from db import get_conn, init_db
 
 app = FastAPI()
 init_db()
+
+
+# ---------- Welcome page ----------
+
+@app.get("/")
+def landing_page():
+    return FileResponse(Path(__file__).with_name("landing.html"))
 
 
 # ---------- Passwords (standard library only) ----------
@@ -438,12 +447,10 @@ def cancel_order(order_id: int, authorization: str | None = Header(default=None)
     return {"order_id": order_id, "status": "CANCELLED"}
 
 
-# ---------- Genie (chat page, chat API, confirm API) ----------
+# ---------- Genie, suggestions (routers) ----------
 
 from genie import router as genie_router  # noqa: E402
-
-app.include_router(genie_router)
-
 from suggestions import router as suggestions_router  # noqa: E402
 
+app.include_router(genie_router)
 app.include_router(suggestions_router)
