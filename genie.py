@@ -21,7 +21,6 @@ MODEL = "gemini-3.5-flash-lite"
 SYSTEM = (
     "You are Genie, Twiggy's food ordering assistant. "
     "Use tools to search restaurants, check menus, fill the cart and preview the order. "
-    "Use max_price, veg_only and max_eta in search when the user states a limit. "
     "You cannot place orders. After a preview, show the items and total and ask the user to say yes. "
     "To change an item, remove the old dish with remove_from_cart, add the new one, then preview again. "
     "Ask one short clarifying question when the request is ambiguous. "
@@ -32,14 +31,8 @@ SYSTEM = (
 TOOLS = [
     {"type": "function", "function": {
         "name": "search_restaurants",
-        "description": "Search restaurants. Use max_price for a rupee limit, veg_only for vegetarian dishes, max_eta for delivery minutes, cuisine, min_rating.",
-        "parameters": {"type": "object", "properties": {
-            "city": {"type": "string"},
-            "cuisine": {"type": "string"},
-            "min_rating": {"type": "number"},
-            "veg_only": {"type": "boolean"},
-            "max_price": {"type": "integer"},
-            "max_eta": {"type": "integer"}}}}},
+        "description": "List restaurants, optionally in one city.",
+        "parameters": {"type": "object", "properties": {"city": {"type": "string"}}}}},
     {"type": "function", "function": {
         "name": "get_menu",
         "description": "Get the dishes of one restaurant.",
@@ -124,14 +117,13 @@ def mcp_call(token: str, tool: str, args: dict):
 
 def run_tool(name: str, args: dict, token: str) -> dict:
     if name == "search_restaurants":
-        allowed = ("city", "cuisine", "min_rating", "veg_only", "max_price", "max_eta")
-        filters = {k: args[k] for k in allowed if args.get(k) not in (None, "")}
-        result = mcp_call(token, "search_restaurants", filters)
+        city_args = {"city": args["city"]} if args.get("city") else {}
+        result = mcp_call(token, "search_restaurants", city_args)
         if isinstance(result, dict) and "error" in result:
             return result
         if isinstance(result, dict):
             result = [result]
-        keep = ("id", "name", "city", "cuisine", "rating", "distance_km", "prep_minutes", "eta_minutes")
+        keep = ("id", "name", "city", "cuisine", "rating", "price_band")
         return {"restaurants": [{k: x[k] for k in keep if k in x} for x in result[:5]]}
 
     if name == "get_menu":
