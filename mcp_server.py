@@ -179,6 +179,10 @@ def cancel_order(ctx: Context, order_id: int) -> dict:
     return _error(response) if response.status_code >= 400 else response.json()
 
 
+@mcp.custom_route("/health", methods=["GET"])
+async def health(request):
+    from starlette.responses import PlainTextResponse
+    return PlainTextResponse("ok")
 # Module-level ASGI app: uvicorn imports this directly
 app = mcp.streamable_http_app()
 app.add_middleware(BearerAuth)
