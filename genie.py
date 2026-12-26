@@ -18,6 +18,7 @@ LLM_KEY = (os.environ.get("GEMINI_API_KEY") or ENV.get("GEMINI_API_KEY") or "").
 LLM_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 MODEL = "gemini-3.5-flash-lite"
 MAX_TOOL_ROUNDS = 8
+KNOWN_CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]
 
 BASE_SYSTEM = (
     "You are Genie, Twiggy's food ordering assistant. "
@@ -43,10 +44,9 @@ BASE_SYSTEM = (
 TOOLS = [
     {"type": "function", "function": {
         "name": "search_restaurants",
-        "description": "Search restaurants. Use max_price for a rupee limit, veg_only for vegetarian dishes, "
+        "description": "Search restaurants in the user's city. Use max_price for a rupee limit, veg_only for vegetarian dishes, "
                        "jain_only for Jain dishes, max_eta for delivery minutes, cuisine, min_rating.",
         "parameters": {"type": "object", "properties": {
-            "city": {"type": "string"},
             "cuisine": {"type": "string"},
             "min_rating": {"type": "number"},
             "veg_only": {"type": "boolean"},
@@ -135,12 +135,12 @@ def mcp_call(token: str, tool: str, args: dict):
         return {"error": f"Could not reach the MCP server: {e}"}
 
 
-def run_tool(name: str, args: dict, token: str, user_city: str, user_diet: str) -> dict:
+def run_tool(name: str, args: dict, token: str, search_city: str, user_diet: str) -> dict:
     if name == "search_restaurants":
-        allowed = ("city", "cuisine", "min_rating", "veg_only", "jain_only", "max_price", "max_eta")
+        allowed = ("cuisine", "min_rating", "veg_only", "jain_only", "max_price", "max_eta")
         filters = {k: args[k] for k in allowed if args.get(k) not in (None, "")}
-        # Default to the user's own city, and use the Jain filter for Jain users
-        filters.setdefault("city", user_city)
+        # The city is decided in code, not by the model: the city named in the message, or the user's own city
+        filters["city"] = search_city
         if user_diet == "jain":
             filters["jain_only"] = True
         result = mcp_call(token, "search_restaurants", filters)
@@ -211,10 +211,14 @@ def chat(body: ChatIn, authorization: str | None = Header(default=None)):
 
     profile = me.json()
     user_city, user_diet = profile["city"], profile["diet"]
+    # A city named in the message wins; otherwise use the user's own city
+    named = [c for c in KNOWN_CITIES if c.lower() in body.message.lower()]
+    search_city = named[0] if named else user_city
+
     system = (
         BASE_SYSTEM
         + f" The user lives in {user_city} and their diet is {user_diet}."
-        + f" Search in {user_city} unless the user names another city."
+        + f" Restaurants are searched in {search_city}."
     )
     if user_diet == "jain":
         system += " This user is Jain: search with jain_only set to true."
@@ -238,7 +242,7 @@ def chat(body: ChatIn, authorization: str | None = Header(default=None)):
         for call in msg["tool_calls"]:
             name = call["function"]["name"]
             args = json.loads(call["function"].get("arguments") or "{}")
-            result = run_tool(name, args, token, user_city, user_diet)
+            result = run_tool(name, args, token, search_city, user_diet)
             if name == "preview_order" and "confirmation_id" in result:
                 pending = result
             trace.append({"tool": name, "args": args, "result": result})
