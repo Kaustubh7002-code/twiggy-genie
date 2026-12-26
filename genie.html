@@ -221,8 +221,8 @@
         <button class="chip-btn" data-text="Show me the cart" onclick="usePrompt(this)">Show me the cart</button>
       </div>
       <div class="input-row">
-        <input id="msg" placeholder="Log in first, then tell Genie what you want…" disabled>
-        <button class="send" id="send" onclick="sendMsg()" disabled>Send</button>
+        <input id="msg" placeholder="Type here, then sign up or log in…">
+        <button class="send" id="send" onclick="sendMsg()">Send</button>
       </div>
     </div>
   </section>
@@ -343,10 +343,10 @@ function authHeaders() {
 }
 
 function setReady(ready) {
-  $("msg").disabled = !ready;
-  $("send").disabled = !ready;
+  $("msg").disabled = false;
+  $("send").disabled = false;
   $("chips").style.display = ready ? "flex" : "none";
-  $("msg").placeholder = ready ? "Tell Genie what you want…" : "Log in first, then tell Genie what you want…";
+  $("msg").placeholder = ready ? "Tell Genie what you want…" : "Type here, then sign up or log in…";
   $("statusText").textContent = ready ? "Logged in" : "Not logged in";
   $("status").classList.toggle("active", ready);
 }
@@ -512,14 +512,21 @@ function usePrompt(el) {
 }
 
 async function sendMsg() {
-  if (!token) return;
   const text = $("msg").value.trim();
   if (!text) return;
   $("msg").value = "";
   hideWelcome();
   addMsg("user", text);
-  setReady(false);
 
+  // Not logged in: Genie replies with a sign-up / log-in message, and the server is not called
+  if (!token) {
+    addMsg("bot", "Please sign up or log in first, so I can search restaurants for you and keep your cart. " +
+      "Use the Sign up button for a new account, or Log in if you already have one.");
+    $("msg").focus();
+    return;
+  }
+
+  setReady(false);
   const row = document.createElement("div");
   row.className = "msg bot";
   row.innerHTML = '<div class="avatar">G</div><div class="bubble"><span class="text"><div class="typing"><span></span><span></span><span></span></div></span><div class="tools"></div></div>';
