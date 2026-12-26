@@ -221,7 +221,7 @@
         <button class="chip-btn" data-text="Show me the cart" onclick="usePrompt(this)">Show me the cart</button>
       </div>
       <div class="input-row">
-        <input id="msg" name="genie-chat-message" type="text" autocomplete="off" placeholder="Type here, then sign up or log in…">
+        <input id="msg" name="genie-chat" type="text" autocomplete="off" placeholder="Type here, then sign up or log in…">
         <button class="send" id="send" onclick="sendMsg()">Send</button>
       </div>
     </div>
@@ -261,74 +261,9 @@
   </aside>
 </div>
 
+<!-- The sign-up and log-in fields are built only when the popup opens, so no password field exists on page load -->
 <div class="modal-bg" id="modal">
-  <div class="modal">
-
-    <div id="signupForm" style="display:none">
-      <h2>Create your account</h2>
-      <p class="sub">Your profile is used for every order Genie places for you.</p>
-
-      <label class="field-label" for="su_email">Email</label>
-      <input id="su_email" class="field" type="email" placeholder="you@example.com">
-
-      <label class="field-label" for="su_pass">Password</label>
-      <input id="su_pass" class="field" type="password" placeholder="At least 6 characters">
-
-      <label class="field-label" for="su_address">Delivery address</label>
-      <input id="su_address" class="field" type="text" placeholder="e.g. 12 MG Road, Bengaluru">
-
-      <label class="field-label" for="su_city">City</label>
-      <select id="su_city" class="field">
-        <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
-        <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
-      </select>
-
-      <label class="field-label" for="su_diet">Diet</label>
-      <select id="su_diet" class="field">
-        <option value="veg">Vegetarian</option>
-        <option value="jain">Jain</option>
-        <option value="eggetarian">Eggetarian</option>
-        <option value="nonveg">Non-vegetarian</option>
-      </select>
-
-      <label class="field-label">Allergens (tick any you must avoid)</label>
-      <div class="checks">
-        <label><input type="checkbox" name="allergen" value="peanut">Peanut</label>
-        <label><input type="checkbox" name="allergen" value="gluten">Gluten</label>
-        <label><input type="checkbox" name="allergen" value="tree_nut">Tree nut</label>
-        <label><input type="checkbox" name="allergen" value="dairy">Dairy</label>
-      </div>
-
-      <label class="field-label" for="su_budget">Default budget (₹)</label>
-      <input id="su_budget" class="field" type="number" min="1" value="500">
-
-      <div class="modal-msg" id="su_msg"></div>
-      <div class="modal-actions">
-        <button class="btn-primary" onclick="submitSignup()">Sign up</button>
-        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
-      </div>
-      <p class="sub" style="margin:14px 0 0">Already have an account? <button class="link" onclick="showForm('login')">Log in</button></p>
-    </div>
-
-    <div id="loginForm" style="display:none">
-      <h2>Log in</h2>
-      <p class="sub">Use the email and password you signed up with.</p>
-
-      <label class="field-label" for="li_email">Email</label>
-      <input id="li_email" class="field" type="email">
-
-      <label class="field-label" for="li_pass">Password</label>
-      <input id="li_pass" class="field" type="password">
-
-      <div class="modal-msg" id="li_msg"></div>
-      <div class="modal-actions">
-        <button class="btn-primary" onclick="submitLogin()">Log in</button>
-        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
-      </div>
-      <p class="sub" style="margin:14px 0 0">New here? <button class="link" onclick="showForm('signup')">Sign up</button></p>
-    </div>
-
-  </div>
+  <div class="modal" id="modalBody"></div>
 </div>
 
 <script>
@@ -337,6 +272,14 @@ let history = [];
 let pending = null;
 const $ = id => document.getElementById(id);
 const WELCOME_HTML = $("messages").innerHTML;
+
+// Clear the chat box on load, in case the browser fills it after the page opens
+function clearChatBox() { $("msg").value = ""; }
+clearChatBox();
+window.addEventListener("load", clearChatBox);
+window.addEventListener("pageshow", clearChatBox);
+setTimeout(clearChatBox, 500);
+setTimeout(clearChatBox, 1500);
 
 function authHeaders() {
   return { "Content-Type": "application/json", "Authorization": "Bearer " + token };
@@ -406,6 +349,7 @@ function startSession(newToken, label, tags, who) {
   $("guestButtons").style.display = "none";
   $("userBox").style.display = "block";
   $("userName").textContent = who || "Logged in";
+  $("msg").value = "";
   setReady(true);
   showConfirm();
   refreshCart();
@@ -421,25 +365,74 @@ function logout() {
   $("messages").innerHTML = WELCOME_HTML;
   $("cart").innerHTML = '<div class="empty-cart">Your cart is empty.</div>';
   $("cartTotal").style.display = "none";
+  $("msg").value = "";
   renderTags(null);
   setReady(false);
   showConfirm();
 }
 
+// ----- Popup forms: built on open, removed on close -----
+
 function openModal(which) {
+  const body = $("modalBody");
+  if (which === "signup") {
+    body.innerHTML = `
+      <h2>Create your account</h2>
+      <p class="sub">Your profile is used for every order Genie places for you.</p>
+      <label class="field-label" for="su_email">Email</label>
+      <input id="su_email" class="field" type="email" placeholder="you@example.com">
+      <label class="field-label" for="su_pass">Password</label>
+      <input id="su_pass" class="field" type="password" placeholder="At least 6 characters">
+      <label class="field-label" for="su_address">Delivery address</label>
+      <input id="su_address" class="field" type="text" placeholder="e.g. 12 MG Road, Bengaluru">
+      <label class="field-label" for="su_city">City</label>
+      <select id="su_city" class="field">
+        <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+        <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+      </select>
+      <label class="field-label" for="su_diet">Diet</label>
+      <select id="su_diet" class="field">
+        <option value="veg">Vegetarian</option>
+        <option value="jain">Jain</option>
+        <option value="eggetarian">Eggetarian</option>
+        <option value="nonveg">Non-vegetarian</option>
+      </select>
+      <label class="field-label">Allergens (tick any you must avoid)</label>
+      <div class="checks">
+        <label><input type="checkbox" name="allergen" value="peanut">Peanut</label>
+        <label><input type="checkbox" name="allergen" value="gluten">Gluten</label>
+        <label><input type="checkbox" name="allergen" value="tree_nut">Tree nut</label>
+        <label><input type="checkbox" name="allergen" value="dairy">Dairy</label>
+      </div>
+      <label class="field-label" for="su_budget">Default budget (₹)</label>
+      <input id="su_budget" class="field" type="number" min="1" value="500">
+      <div class="modal-msg" id="su_msg"></div>
+      <div class="modal-actions">
+        <button class="btn-primary" onclick="submitSignup()">Sign up</button>
+        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      </div>
+      <p class="sub" style="margin:14px 0 0">Already have an account? <button class="link" onclick="openModal('login')">Log in</button></p>`;
+  } else {
+    body.innerHTML = `
+      <h2>Log in</h2>
+      <p class="sub">Use the email and password you signed up with.</p>
+      <label class="field-label" for="li_email">Email</label>
+      <input id="li_email" class="field" type="email">
+      <label class="field-label" for="li_pass">Password</label>
+      <input id="li_pass" class="field" type="password">
+      <div class="modal-msg" id="li_msg"></div>
+      <div class="modal-actions">
+        <button class="btn-primary" onclick="submitLogin()">Log in</button>
+        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
+      </div>
+      <p class="sub" style="margin:14px 0 0">New here? <button class="link" onclick="openModal('signup')">Sign up</button></p>`;
+  }
   $("modal").classList.add("open");
-  showForm(which);
 }
 
 function closeModal() {
   $("modal").classList.remove("open");
-}
-
-function showForm(which) {
-  $("signupForm").style.display = which === "signup" ? "block" : "none";
-  $("loginForm").style.display = which === "login" ? "block" : "none";
-  $("su_msg").textContent = "";
-  $("li_msg").textContent = "";
+  $("modalBody").innerHTML = "";
 }
 
 async function submitSignup() {
@@ -468,9 +461,7 @@ async function submitSignup() {
 
   msg.className = "modal-msg ok";
   msg.textContent = "Account created. Now log in with your email and password.";
-  $("li_email").value = email;
-  $("li_pass").value = "";
-  setTimeout(() => showForm("login"), 1200);
+  setTimeout(() => openModal("login"), 1200);
 }
 
 async function submitLogin() {
@@ -489,8 +480,6 @@ async function submitLogin() {
   if (!r.ok) { msg.textContent = j.detail || "Log in failed."; return; }
 
   closeModal();
-  $("su_pass").value = "";
-  $("li_pass").value = "";
   startSession(j.token, "Logged in as " + email.replace(/[<>&]/g, "") + ". Ask Genie what you want.",
     ["Account", "Live profile"], email);
 }
@@ -506,6 +495,8 @@ async function newUser() {
     ["Vegetarian", "Peanut allergy", "Bengaluru", "Budget ₹500"], "Quick demo user");
 }
 
+// ----- Chat -----
+
 function usePrompt(el) {
   $("msg").value = el.dataset.text || el.textContent.trim();
   $("msg").focus();
@@ -518,7 +509,7 @@ async function sendMsg() {
   hideWelcome();
   addMsg("user", text);
 
-  // Not logged in: Genie replies with a sign-up / log-in message, and the server is not called
+  // Not logged in: answer locally, and do not call the server
   if (!token) {
     addMsg("bot", "Please sign up or log in first, so I can search restaurants for you and keep your cart. " +
       "Use the Sign up button for a new account, or Log in if you already have one.");
@@ -595,6 +586,8 @@ async function sendMsg() {
   showConfirm();
   refreshCart();
 }
+
+// ----- Cart and order confirmation -----
 
 function itemRow(name, qty, price) {
   const d = document.createElement("div");
