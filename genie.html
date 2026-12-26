@@ -152,7 +152,6 @@
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
   .btn-ok { background: var(--ok); color: #03140a; border: 0; border-radius: 12px; padding: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
 
-  /* Modal for sign up and log in */
   .modal-bg {
     position: fixed; inset: 0; background: rgba(0,0,0,.6); display: none;
     align-items: center; justify-content: center; z-index: 20; padding: 16px;
@@ -178,6 +177,7 @@
   .modal-msg { font-size: 13px; min-height: 18px; margin-top: 12px; color: var(--danger); }
   .modal-msg.ok { color: var(--ok); }
   .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
+  .modal-actions .btn-primary, .modal-actions .btn-ghost { margin: 0; }
   .link { background: none; border: 0; color: var(--accent-2); cursor: pointer; font-size: 13px; padding: 0; font-family: inherit; }
 
   @media (max-width: 920px) {
@@ -230,9 +230,15 @@
   <aside class="side">
     <section class="card">
       <div class="card-title">Account</div>
-      <button class="btn-primary" onclick="openModal('signup')">Sign up</button>
-      <button class="btn-ghost" onclick="openModal('login')">Log in</button>
-      <button class="btn-ghost" onclick="newUser()">Quick demo user (no account)</button>
+      <div id="guestButtons">
+        <button class="btn-primary" onclick="openModal('signup')">Sign up</button>
+        <button class="btn-ghost" onclick="openModal('login')">Log in</button>
+        <button class="btn-ghost" onclick="newUser()">Quick demo user (no account)</button>
+      </div>
+      <div id="userBox" style="display:none">
+        <div id="userName" style="font-weight:600;margin-bottom:10px;word-break:break-all"></div>
+        <button class="btn-ghost" onclick="logout()">Log out</button>
+      </div>
       <div class="tags" id="tags"></div>
     </section>
 
@@ -255,7 +261,6 @@
   </aside>
 </div>
 
-<!-- Sign up and log in are separate steps inside one popup -->
 <div class="modal-bg" id="modal">
   <div class="modal">
 
@@ -299,8 +304,8 @@
 
       <div class="modal-msg" id="su_msg"></div>
       <div class="modal-actions">
-        <button class="btn-primary" style="margin:0" onclick="submitSignup()">Sign up</button>
-        <button class="btn-ghost" style="margin:0" onclick="closeModal()">Cancel</button>
+        <button class="btn-primary" onclick="submitSignup()">Sign up</button>
+        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
       </div>
       <p class="sub" style="margin:14px 0 0">Already have an account? <button class="link" onclick="showForm('login')">Log in</button></p>
     </div>
@@ -317,8 +322,8 @@
 
       <div class="modal-msg" id="li_msg"></div>
       <div class="modal-actions">
-        <button class="btn-primary" style="margin:0" onclick="submitLogin()">Log in</button>
-        <button class="btn-ghost" style="margin:0" onclick="closeModal()">Cancel</button>
+        <button class="btn-primary" onclick="submitLogin()">Log in</button>
+        <button class="btn-ghost" onclick="closeModal()">Cancel</button>
       </div>
       <p class="sub" style="margin:14px 0 0">New here? <button class="link" onclick="showForm('signup')">Sign up</button></p>
     </div>
@@ -377,10 +382,10 @@ function addMsg(who, text, trace) {
   $("messages").scrollTop = $("messages").scrollHeight;
 }
 
-function renderTags(profile) {
+function renderTags(tags) {
   $("tags").innerHTML = "";
-  if (!profile) return;
-  profile.forEach(t => {
+  if (!tags) return;
+  tags.forEach(t => {
     const s = document.createElement("span");
     s.className = "tag";
     s.textContent = t;
@@ -388,8 +393,7 @@ function renderTags(profile) {
   });
 }
 
-// Shared session start for login and the quick demo user. No page reload.
-function startSession(newToken, label, tags) {
+function startSession(newToken, label, tags, who) {
   token = newToken;
   history = [];
   pending = null;
@@ -399,9 +403,27 @@ function startSession(newToken, label, tags) {
     addMsg("system", label);
   }
   renderTags(tags);
+  $("guestButtons").style.display = "none";
+  $("userBox").style.display = "block";
+  $("userName").textContent = who || "Logged in";
   setReady(true);
   showConfirm();
   refreshCart();
+}
+
+function logout() {
+  token = null;
+  history = [];
+  pending = null;
+  $("guestButtons").style.display = "block";
+  $("userBox").style.display = "none";
+  $("userName").textContent = "";
+  $("messages").innerHTML = WELCOME_HTML;
+  $("cart").innerHTML = '<div class="empty-cart">Your cart is empty.</div>';
+  $("cartTotal").style.display = "none";
+  renderTags(null);
+  setReady(false);
+  showConfirm();
 }
 
 function openModal(which) {
@@ -444,7 +466,6 @@ async function submitSignup() {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { msg.textContent = j.detail || "Sign up failed."; return; }
 
-  // Account is saved. Tell the user, then move to the log-in step.
   msg.className = "modal-msg ok";
   msg.textContent = "Account created. Now log in with your email and password.";
   $("li_email").value = email;
@@ -471,7 +492,7 @@ async function submitLogin() {
   $("su_pass").value = "";
   $("li_pass").value = "";
   startSession(j.token, "Logged in as " + email.replace(/[<>&]/g, "") + ". Ask Genie what you want.",
-    ["Account", "Live profile"]);
+    ["Account", "Live profile"], email);
 }
 
 async function newUser() {
@@ -482,7 +503,7 @@ async function newUser() {
   });
   const j = await r.json();
   startSession(j.token, "Quick demo user: vegetarian, peanut allergy, Bengaluru, budget ₹500.",
-    ["Vegetarian", "Peanut allergy", "Bengaluru", "Budget ₹500"]);
+    ["Vegetarian", "Peanut allergy", "Bengaluru", "Budget ₹500"], "Quick demo user");
 }
 
 function usePrompt(el) {
@@ -644,6 +665,7 @@ async function refreshCart() {
 
 $("msg").addEventListener("keydown", e => { if (e.key === "Enter") sendMsg(); });
 $("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+setReady(false);
 </script>
 </body>
 </html>
