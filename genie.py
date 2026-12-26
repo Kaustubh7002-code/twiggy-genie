@@ -1,11 +1,12 @@
 import json
 import os
+import re
 from pathlib import Path
 
 import httpx
 from dotenv import dotenv_values
 from fastapi import APIRouter, Header, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 # Read .env from the same folder as this file
@@ -139,7 +140,7 @@ def run_tool(name: str, args: dict, token: str, search_city: str, user_diet: str
     if name == "search_restaurants":
         allowed = ("cuisine", "min_rating", "veg_only", "jain_only", "max_price", "max_eta")
         filters = {k: args[k] for k in allowed if args.get(k) not in (None, "")}
-        # The city is decided in code, not by the model: the city named in the message, or the user's own city
+        # The city is decided in code, not by the model
         filters["city"] = search_city
         if user_diet == "jain":
             filters["jain_only"] = True
@@ -198,8 +199,9 @@ def _gemini(messages, with_tools: bool):
     return r.json()["choices"][0]["message"]
 
 
-@router.post("/api/genie/chat")
-def chat(body: ChatIn, authorization: str | None = Header(default=None)):
+def _chat_steps(body: ChatIn, authorization: str | None):
+    """Runs one Genie turn. Yields ('tool', trace_entry) as each tool finishes,
+    and finally ('done', result). Both the normal and the streaming routes use this."""
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="missing token")
     token = authorization[7:]
@@ -232,12 +234,13 @@ def chat(body: ChatIn, authorization: str | None = Header(default=None)):
         messages.append(msg)
 
         if not msg.get("tool_calls"):
-            return {
+            yield ("done", {
                 "reply": msg.get("content") or "",
                 "trace": trace,
                 "pending_confirmation": pending,
                 "history": messages[1:],
-            }
+            })
+            return
 
         for call in msg["tool_calls"]:
             name = call["function"]["name"]
@@ -245,7 +248,9 @@ def chat(body: ChatIn, authorization: str | None = Header(default=None)):
             result = run_tool(name, args, token, search_city, user_diet)
             if name == "preview_order" and "confirmation_id" in result:
                 pending = result
-            trace.append({"tool": name, "args": args, "result": result})
+            entry = {"tool": name, "args": args, "result": result}
+            trace.append(entry)
+            yield ("tool", entry)
             messages.append({
                 "role": "tool",
                 "tool_call_id": call["id"],
@@ -260,12 +265,46 @@ def chat(body: ChatIn, authorization: str | None = Header(default=None)):
     })
     msg = _gemini(messages, with_tools=False)
     messages.append(msg)
-    return {
+    yield ("done", {
         "reply": msg.get("content") or "Sorry, I could not work that out. Could you rephrase it?",
         "trace": trace,
         "pending_confirmation": pending,
         "history": messages[1:],
-    }
+    })
+
+
+@router.post("/api/genie/chat")
+def chat(body: ChatIn, authorization: str | None = Header(default=None)):
+    result = None
+    for kind, data in _chat_steps(body, authorization):
+        if kind == "done":
+            result = data
+    return result
+
+
+def _sse(event: str, data) -> str:
+    return f"event: {event}\ndata: {json.dumps(data, ensure_ascii=False)}\n\n"
+
+
+@router.post("/api/genie/chat/stream")
+def chat_stream(body: ChatIn, authorization: str | None = Header(default=None)):
+    def events():
+        try:
+            for kind, data in _chat_steps(body, authorization):
+                if kind == "tool":
+                    yield _sse("tool", data)
+                else:
+                    # Send the reply word by word, then the full result for the page to store
+                    for piece in re.findall(r"\S+\s*", data["reply"]) or [""]:
+                        yield _sse("token", piece)
+                    yield _sse("done", data)
+        except HTTPException as e:
+            yield _sse("error", {"detail": e.detail})
+        except Exception as e:
+            yield _sse("error", {"detail": f"Genie failed: {e}"})
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache"})
 
 
 class ConfirmIn(BaseModel):
