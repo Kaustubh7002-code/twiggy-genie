@@ -82,9 +82,7 @@
   }
 
   /* Welcome */
-  .welcome {
-    margin: auto; text-align: center; max-width: 520px; padding: 20px;
-  }
+  .welcome { margin: auto; text-align: center; max-width: 520px; padding: 20px; }
   .welcome .big {
     width: 64px; height: 64px; border-radius: 18px; margin: 0 auto 18px;
     background: linear-gradient(135deg, var(--accent), var(--accent-2));
@@ -97,7 +95,7 @@
   .prompt {
     text-align: left; background: var(--panel-2); border: 1px solid var(--line);
     color: var(--ink); border-radius: 14px; padding: 14px; font-size: 13px; line-height: 1.4;
-    cursor: pointer; transition: transform .15s, border-color .15s;
+    cursor: pointer; transition: transform .15s, border-color .15s; font-family: inherit;
   }
   .prompt:hover { transform: translateY(-2px); border-color: var(--accent); }
   .prompt b { display: block; color: var(--accent-2); font-size: 12px; margin-bottom: 4px; text-transform: uppercase; letter-spacing: .05em; }
@@ -170,12 +168,24 @@
     text-transform: uppercase; letter-spacing: .08em; margin: 0 0 14px;
     display: flex; justify-content: space-between; align-items: center;
   }
+  .field {
+    width: 100%; margin-bottom: 8px; padding: 10px; border-radius: 10px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink);
+    font-family: inherit; font-size: 14px;
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .btn-primary {
     width: 100%; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a1205;
     border: 0; border-radius: 12px; padding: 12px; font-weight: 700; font-size: 14px;
     cursor: pointer; font-family: inherit;
   }
   .btn-primary:hover { filter: brightness(1.05); }
+  .btn-ghost {
+    background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px; font-weight: 600; font-size: 14px; cursor: pointer; font-family: inherit;
+  }
+  .btn-ghost:hover { color: var(--ink); border-color: #3a4156; }
+  .form-msg { color: var(--danger); font-size: 13px; margin-top: 8px; min-height: 16px; }
   .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; }
   .tag {
     font-size: 12px; padding: 5px 10px; border-radius: 8px;
@@ -216,11 +226,6 @@
     padding: 12px; font-weight: 700; font-size: 14px; cursor: pointer; font-family: inherit;
   }
   .btn-ok:hover { filter: brightness(1.08); }
-  .btn-ghost {
-    background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 12px;
-    padding: 12px; font-weight: 600; font-size: 14px; cursor: pointer; font-family: inherit;
-  }
-  .btn-ghost:hover { color: var(--ink); border-color: #3a4156; }
 
   @media (max-width: 920px) {
     .layout { grid-template-columns: 1fr; padding: 14px; }
@@ -249,19 +254,19 @@
       <div class="welcome" id="welcome">
         <div class="big">G</div>
         <h2>What are you craving?</h2>
-        <p>Start a test session, then tell me what you want. I'll search restaurants, fill your cart, and ask before anything is ordered.</p>
+        <p>Log in or start a test user, then tell me what you want. I'll search restaurants, fill your cart, and ask before anything is ordered.</p>
         <div class="prompts">
-          <button class="prompt" onclick="usePrompt(this)"><b>Veg, under ₹300</b>Find a veg restaurant in Bengaluru and add one dish under 300 rupees.</button>
-          <button class="prompt" onclick="usePrompt(this)"><b>Spicy, no peanuts</b>Show me something spicy from a Bengaluru restaurant. No peanuts please.</button>
+          <button class="prompt" data-text="Find a veg restaurant in Bengaluru and add one dish under 300 rupees." onclick="usePrompt(this)"><b>Veg, under ₹300</b>Find a veg restaurant in Bengaluru and add one dish under 300 rupees.</button>
+          <button class="prompt" data-text="Show me something spicy from a Bengaluru restaurant. No peanuts please." onclick="usePrompt(this)"><b>Spicy, no peanuts</b>Show me something spicy from a Bengaluru restaurant. No peanuts please.</button>
         </div>
       </div>
     </div>
 
     <div class="composer">
       <div class="chips" id="chips" style="display:none">
-        <button class="chip-btn" onclick="usePrompt(this)">Show me 5 veg options under ₹300</button>
-        <button class="chip-btn" onclick="usePrompt(this)">Make it cheaper</button>
-        <button class="chip-btn" onclick="usePrompt(this)">Show me the cart</button>
+        <button class="chip-btn" data-text="Show me 5 veg options under ₹300" onclick="usePrompt(this)">Show me 5 veg options under ₹300</button>
+        <button class="chip-btn" data-text="Make it cheaper" onclick="usePrompt(this)">Make it cheaper</button>
+        <button class="chip-btn" data-text="Show me the cart" onclick="usePrompt(this)">Show me the cart</button>
       </div>
       <div class="input-row">
         <input id="msg" placeholder="Tell Genie what you want…" disabled>
@@ -271,6 +276,25 @@
   </section>
 
   <aside class="side">
+    <section class="card">
+      <div class="card-title"><span>Account</span></div>
+      <input id="acct_email" class="field" type="email" placeholder="Email">
+      <input id="acct_pass" class="field" type="password" placeholder="Password">
+      <select id="acct_city" class="field">
+        <option>Bengaluru</option><option>Mumbai</option><option>Delhi</option>
+        <option>Hyderabad</option><option>Chennai</option><option>Pune</option>
+      </select>
+      <select id="acct_diet" class="field">
+        <option value="veg">Vegetarian</option><option value="jain">Jain</option>
+        <option value="eggetarian">Eggetarian</option><option value="nonveg">Non-veg</option>
+      </select>
+      <div class="btn-row">
+        <button class="btn-primary" onclick="accountAuth('login')">Log in</button>
+        <button class="btn-ghost" onclick="accountAuth('signup')">Sign up</button>
+      </div>
+      <div id="acct_msg" class="form-msg"></div>
+    </section>
+
     <section class="card">
       <div class="card-title"><span>Test session</span></div>
       <button class="btn-primary" onclick="newUser()">Start new test user</button>
@@ -289,7 +313,7 @@
       <div class="sum" id="confirmTotal"></div>
       <div id="confirmWarn"></div>
       <div class="btns">
-        <button class="btn-ok" onclick="confirmOrder()">Confirm & order</button>
+        <button class="btn-ok" onclick="confirmOrder()">Confirm &amp; order</button>
         <button class="btn-ghost" onclick="cancelPreview()">Cancel</button>
       </div>
     </section>
@@ -301,6 +325,7 @@ let token = null;
 let history = [];
 let pending = null;
 const $ = id => document.getElementById(id);
+const WELCOME_HTML = $("messages").innerHTML;
 
 function authHeaders() {
   return { "Content-Type": "application/json", "Authorization": "Bearer " + token };
@@ -345,21 +370,6 @@ function addMsg(who, text, trace) {
   $("messages").scrollTop = $("messages").scrollHeight;
 }
 
-function showTyping() {
-  hideWelcome();
-  const row = document.createElement("div");
-  row.className = "msg bot";
-  row.id = "typing";
-  row.innerHTML = '<div class="avatar">G</div><div class="bubble"><div class="typing"><span></span><span></span><span></span></div></div>';
-  $("messages").appendChild(row);
-  $("messages").scrollTop = $("messages").scrollHeight;
-}
-
-function hideTyping() {
-  const t = $("typing");
-  if (t) t.remove();
-}
-
 function renderTags() {
   $("tags").innerHTML = "";
   ["Vegetarian", "Peanut allergy", "Bengaluru", "Budget ₹500"].forEach(t => {
@@ -370,6 +380,22 @@ function renderTags() {
   });
 }
 
+// Shared session setup for both test users and accounts. No page reload.
+function startSession(newToken, label) {
+  token = newToken;
+  history = [];
+  pending = null;
+  $("messages").innerHTML = WELCOME_HTML;
+  if (label) {
+    hideWelcome();
+    addMsg("system", label);
+  }
+  renderTags();
+  setReady(true);
+  showConfirm();
+  refreshCart();
+}
+
 async function newUser() {
   const r = await fetch("/api/eval/token", {
     method: "POST",
@@ -377,21 +403,37 @@ async function newUser() {
     body: JSON.stringify({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 }),
   });
   const j = await r.json();
-  token = j.token;
-  history = [];
-  pending = null;
-  $("messages").innerHTML = "";
-  $("messages").appendChild($("welcome") || document.createElement("div"));
-  renderTags();
-  setReady(true);
-  showConfirm();
-  refreshCart();
+  startSession(j.token, "Test user started: vegetarian, peanut allergy, Bengaluru, budget ₹500.");
+}
+
+async function accountAuth(kind) {
+  const email = $("acct_email").value.trim();
+  const password = $("acct_pass").value;
+  $("acct_msg").textContent = "";
+  if (!email || !password) {
+    $("acct_msg").textContent = "Enter email and password.";
+    return;
+  }
+  const body = kind === "signup"
+    ? { diet: $("acct_diet").value, allergens: [], city: $("acct_city").value,
+        budget: 500, email, password }
+    : { email, password };
+  const r = await fetch("/api/" + kind, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const j = await r.json();
+  if (!r.ok) {
+    $("acct_msg").textContent = j.detail || "Something went wrong.";
+    return;
+  }
+  const verb = kind === "signup" ? "Account created" : "Logged in";
+  startSession(j.token, verb + " as " + email.replace(/[<>&]/g, "") + ". Ask Genie what you want.");
 }
 
 function usePrompt(el) {
-  $("msg").value = el.textContent.includes("Veg") || el.textContent.includes("Spicy")
-    ? el.textContent.replace(/^[A-Za-z ,₹0-9]+?(?=[A-Z][a-z])/, "").trim()
-    : el.textContent;
+  $("msg").value = el.dataset.text || el.textContent.trim();
   $("msg").focus();
 }
 
@@ -459,8 +501,7 @@ async function sendMsg() {
           if (line.startsWith("data: ")) payload += line.slice(6);
         }
         if (!payload) continue;
-        const data = JSON.parse(payload);
-        handleEvent(name, data);
+        handleEvent(name, JSON.parse(payload));
         if (name === "token") await sleep(12);
       }
     }
@@ -513,7 +554,8 @@ function showConfirm() {
   $("confirmItems").innerHTML = "";
   pending.items.forEach(i => $("confirmItems").appendChild(itemRow(i.name, i.quantity, i.price * i.quantity)));
   sumRow($("confirmTotal"), "Total", "₹" + pending.total);
-  $("confirmWarn").innerHTML = pending.over_budget ? '<div class="warn">Above your ₹500 budget.</div>' : "";
+  $("confirmWarn").innerHTML = pending.over_budget
+    ? '<div class="warn">This total is above your budget.</div>' : "";
 }
 
 function cancelPreview() {
@@ -560,6 +602,7 @@ async function refreshCart() {
 }
 
 $("msg").addEventListener("keydown", e => { if (e.key === "Enter") sendMsg(); });
+renderTags();
 </script>
 </body>
 </html>
