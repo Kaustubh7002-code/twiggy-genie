@@ -51,17 +51,14 @@ def search_restaurants(
     min_rating: float | None = None,
     veg_only: bool = False,
     max_price: int | None = None,
+    max_eta: int | None = None,
 ) -> list[dict]:
-    """Search restaurants. Filters: city, cuisine, min_rating, veg_only, max_price (rupees, applies to dishes)."""
+    """Search restaurants. Filters: city, cuisine, min_rating, veg_only, max_price (rupees, applies to dishes), max_eta (minutes, prep plus travel)."""
     params = {"veg_only": str(veg_only).lower()}
-    if city:
-        params["city"] = city
-    if cuisine:
-        params["cuisine"] = cuisine
-    if min_rating is not None:
-        params["min_rating"] = min_rating
-    if max_price is not None:
-        params["max_price"] = max_price
+    for key, value in {"city": city, "cuisine": cuisine, "min_rating": min_rating,
+                       "max_price": max_price, "max_eta": max_eta}.items():
+        if value is not None:
+            params[key] = value
     response = httpx.get(f"{API}/api/restaurants", params=params)
     response.raise_for_status()
     return response.json()

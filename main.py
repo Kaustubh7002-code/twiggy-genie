@@ -1,6 +1,7 @@
 import secrets
 import sqlite3
 import time
+from math import asin, cos, radians, sin, sqrt
 
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel
@@ -15,26 +16,32 @@ def get_conn():
     return conn
 
 
-# Confirmations are stored so each preview can be used only once and only until it expires
+# Setup: confirmations table, and the address column for users
 _setup = get_conn()
 _setup.execute(
     "CREATE TABLE IF NOT EXISTS confirmations ("
     "id TEXT PRIMARY KEY, user_id INTEGER NOT NULL, restaurant_id TEXT NOT NULL, "
     "total INTEGER NOT NULL, expires_at REAL NOT NULL, used INTEGER NOT NULL DEFAULT 0)"
 )
+try:
+    _setup.execute("ALTER TABLE users ADD COLUMN address TEXT NOT NULL DEFAULT ''")
+except sqlite3.OperationalError:
+    pass  # column already exists
 _setup.commit()
 _setup.close()
 
 
-# ---------- Auth and test users ----------
+# ---------- Sign-up, login and profile (M1) ----------
 
 class EvalProfile(BaseModel):
     diet: str
     allergens: list[str] = []
     city: str
     budget: int = 500
+    address: str = ""
 
 
+@app.post("/api/signup")
 @app.post("/api/eval/token")
 def create_eval_token(profile: EvalProfile):
     if profile.diet not in ("veg", "jain", "eggetarian", "nonveg"):
@@ -42,8 +49,8 @@ def create_eval_token(profile: EvalProfile):
     token = secrets.token_urlsafe(24)
     conn = get_conn()
     conn.execute(
-        "INSERT INTO users (token, diet, allergens, city, budget) VALUES (?, ?, ?, ?, ?)",
-        (token, profile.diet, ";".join(profile.allergens), profile.city, profile.budget),
+        "INSERT INTO users (token, diet, allergens, city, budget, address) VALUES (?, ?, ?, ?, ?, ?)",
+        (token, profile.diet, ";".join(profile.allergens), profile.city, profile.budget, profile.address),
     )
     conn.commit()
     conn.close()
@@ -64,10 +71,50 @@ def get_user(authorization: str | None):
 @app.get("/api/me")
 def me(authorization: str | None = Header(default=None)):
     user = get_user(authorization)
-    return {"id": user["id"], "diet": user["diet"], "city": user["city"], "budget": user["budget"]}
+    return {
+        "id": user["id"], "diet": user["diet"], "city": user["city"],
+        "budget": user["budget"], "address": user["address"],
+    }
 
 
-# ---------- Restaurants and menus ----------
+class ProfileUpdate(BaseModel):
+    address: str | None = None
+    budget: int | None = None
+
+
+@app.patch("/api/me")
+def update_me(body: ProfileUpdate, authorization: str | None = Header(default=None)):
+    user = get_user(authorization)
+    conn = get_conn()
+    if body.address is not None:
+        conn.execute("UPDATE users SET address = ? WHERE id = ?", (body.address, user["id"]))
+    if body.budget is not None:
+        conn.execute("UPDATE users SET budget = ? WHERE id = ?", (body.budget, user["id"]))
+    conn.commit()
+    conn.close()
+    return me(authorization)
+
+
+# ---------- Restaurants, search and ETA (M2) ----------
+
+# City centres stand in for the user's location, since the app has no GPS
+CITY_CENTRES = {
+    "Bengaluru": (12.9716, 77.5946),
+    "Mumbai": (19.0760, 72.8777),
+    "Delhi": (28.6139, 77.2090),
+    "Hyderabad": (17.3850, 78.4867),
+    "Chennai": (13.0827, 80.2707),
+    "Pune": (18.5204, 73.8567),
+}
+TRAVEL_KMH = 20
+
+
+def haversine_km(lat1, lng1, lat2, lng2):
+    dlat = radians(lat2 - lat1)
+    dlng = radians(lng2 - lng1)
+    a = sin(dlat / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(dlng / 2) ** 2
+    return 2 * 6371 * asin(sqrt(a))
+
 
 @app.get("/api/restaurants")
 def list_restaurants(
@@ -76,6 +123,7 @@ def list_restaurants(
     min_rating: float | None = None,
     veg_only: bool = False,
     max_price: int | None = None,
+    max_eta: int | None = None,
 ):
     sql = "SELECT r.* FROM restaurants r WHERE 1=1"
     params = []
@@ -89,24 +137,42 @@ def list_restaurants(
         sql += " AND r.rating >= ?"
         params.append(min_rating)
 
-    # A single dish must satisfy all dish filters together (veg AND under the price)
-    dish_conditions = []
-    dish_params = []
+    # One dish must satisfy all dish filters together (veg AND under the price)
+    dish_conditions, dish_params = [], []
     if veg_only:
         dish_conditions.append("d.veg_type = 'veg'")
     if max_price is not None:
         dish_conditions.append("d.price <= ?")
         dish_params.append(max_price)
+    dish_where = " AND ".join(dish_conditions) if dish_conditions else "1=1"
     if dish_conditions:
-        sql += (" AND EXISTS (SELECT 1 FROM dishes d WHERE d.restaurant_id = r.id AND "
-                + " AND ".join(dish_conditions) + ")")
+        sql += f" AND EXISTS (SELECT 1 FROM dishes d WHERE d.restaurant_id = r.id AND {dish_where})"
         params.extend(dish_params)
-
     sql += " ORDER BY r.rating DESC"
+
     conn = get_conn()
     rows = conn.execute(sql, params).fetchall()
+    results = []
+    for row in rows:
+        restaurant = dict(row)
+        # Prep time comes from the matching dishes only
+        prep = conn.execute(
+            f"SELECT MIN(d.prep_minutes) AS p FROM dishes d WHERE d.restaurant_id = ? AND {dish_where}",
+            [restaurant["id"], *dish_params],
+        ).fetchone()["p"] or 0
+        # Travel time from the city centre to the restaurant
+        origin = CITY_CENTRES.get(city or restaurant["city"], CITY_CENTRES.get(restaurant["city"]))
+        km = haversine_km(origin[0], origin[1], restaurant["lat"], restaurant["lng"])
+        travel = round(km / TRAVEL_KMH * 60)
+        eta = prep + travel
+        if max_eta is not None and eta > max_eta:
+            continue
+        restaurant["distance_km"] = round(km, 1)
+        restaurant["prep_minutes"] = prep
+        restaurant["eta_minutes"] = eta
+        results.append(restaurant)
     conn.close()
-    return [dict(r) for r in rows]
+    return results
 
 
 @app.get("/api/restaurants/{restaurant_id}/menu")
@@ -224,7 +290,7 @@ def view_cart(authorization: str | None = Header(default=None)):
     return {"items": items, "total": total}
 
 
-# ---------- Orders ----------
+# ---------- Orders and order lifecycle (M2) ----------
 
 @app.post("/api/orders/preview")
 def preview_order(authorization: str | None = Header(default=None)):
