@@ -21,10 +21,9 @@ router = APIRouter()
 API = setting("TWIGGY_API", "http://127.0.0.1:8000")
 MCP_URL = setting("MCP_URL", "http://127.0.0.1:8001/mcp")
 
-# The model provider is set in Render's Environment, not in code.
-# Default: Groq (OpenAI-compatible chat endpoint with tool calling).
+# The model provider is set in Render's Environment, not in code
 LLM_URL = setting("LLM_URL", "https://api.groq.com/openai/v1/chat/completions")
-LLM_MODEL = setting("LLM_MODEL", "openai/gpt-oss-20b")
+LLM_MODEL = setting("LLM_MODEL", "openai/gpt-oss-120b")
 LLM_KEY = setting("LLM_KEY") or setting("GEMINI_API_KEY")
 
 MAX_TOOL_ROUNDS = 8
@@ -33,7 +32,7 @@ KNOWN_CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]
 BASE_SYSTEM = (
     "You are Genie, Twiggy's food ordering assistant. "
     "Use tools to search restaurants, check menus, fill the cart and preview the order. "
-    "Use max_price, veg_only, jain_only and max_eta in search when the user states a limit. "
+    "Use cuisine, min_rating, max_price, veg_only, jain_only and max_eta in search when the user states them. "
     "Do not repeat the same search. Use at most 3 tool calls before you reply to the user. "
     "Rules you must follow: "
     "1) Never add a dish the user is allergic to or that breaks their diet; the server will refuse, so tell the user why. "
@@ -51,18 +50,19 @@ BASE_SYSTEM = (
     "Always finish with a plain-language reply to the user."
 )
 
+# Optional fields are declared nullable, so a null from the model is valid
+# and is removed in code before the server is called.
 TOOLS = [
     {"type": "function", "function": {
         "name": "search_restaurants",
-        "description": "Search restaurants in the user's city. Use max_price for a rupee limit, veg_only for vegetarian dishes, "
-                       "jain_only for Jain dishes, max_eta for delivery minutes, cuisine, min_rating.",
+        "description": "Search restaurants in the user's city. Leave out any filter the user did not ask for.",
         "parameters": {"type": "object", "properties": {
-            "cuisine": {"type": "string"},
-            "min_rating": {"type": "number"},
-            "veg_only": {"type": "boolean"},
-            "jain_only": {"type": "boolean"},
-            "max_price": {"type": "integer"},
-            "max_eta": {"type": "integer"}}}}},
+            "cuisine": {"type": ["string", "null"]},
+            "min_rating": {"type": ["number", "null"]},
+            "veg_only": {"type": ["boolean", "null"]},
+            "jain_only": {"type": ["boolean", "null"]},
+            "max_price": {"type": ["integer", "null"]},
+            "max_eta": {"type": ["integer", "null"]}}}}},
     {"type": "function", "function": {
         "name": "get_menu",
         "description": "Get the dishes of one restaurant.",
@@ -72,7 +72,8 @@ TOOLS = [
         "name": "add_to_cart",
         "description": "Add a dish to the cart. The server checks diet, allergens and status.",
         "parameters": {"type": "object", "properties": {
-            "dish_id": {"type": "string"}, "quantity": {"type": "integer"}},
+            "dish_id": {"type": "string"},
+            "quantity": {"type": ["integer", "null"]}},
             "required": ["dish_id"]}}},
     {"type": "function", "function": {
         "name": "remove_from_cart",
@@ -145,10 +146,17 @@ def mcp_call(token: str, tool: str, args: dict):
         return {"error": f"Could not reach the MCP server: {e}"}
 
 
+def clean_args(args: dict) -> dict:
+    """Drops null and empty values, so only real filters reach the server."""
+    return {k: v for k, v in args.items() if v is not None and v != ""}
+
+
 def run_tool(name: str, args: dict, token: str, search_city: str, user_diet: str) -> dict:
+    args = clean_args(args or {})
+
     if name == "search_restaurants":
         allowed = ("cuisine", "min_rating", "veg_only", "jain_only", "max_price", "max_eta")
-        filters = {k: args[k] for k in allowed if args.get(k) not in (None, "")}
+        filters = {k: args[k] for k in allowed if k in args}
         # The city is decided in code, not by the model
         filters["city"] = search_city
         if user_diet == "jain":
@@ -170,7 +178,7 @@ def run_tool(name: str, args: dict, token: str, search_city: str, user_diet: str
 
     if name == "add_to_cart":
         return mcp_call(token, "add_to_cart", {
-            "dish_id": args["dish_id"], "quantity": int(args.get("quantity", 1))})
+            "dish_id": args["dish_id"], "quantity": int(args.get("quantity") or 1)})
 
     if name == "remove_from_cart":
         return mcp_call(token, "remove_from_cart", {"dish_id": args["dish_id"]})
