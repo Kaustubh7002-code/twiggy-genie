@@ -232,6 +232,11 @@ def _chat_steps(body: ChatIn, authorization: str | None):
 
     profile = me.json()
     user_city, user_diet = profile["city"], profile["diet"]
+
+    # G2: the user's most-ordered restaurant, if they have any orders
+    usual_row = httpx.get(f"{API}/api/usual", headers={"Authorization": authorization}).json()
+    usual_name = usual_row.get("restaurant")
+
     # A city named in the message wins; otherwise use the user's own city
     named = [c for c in KNOWN_CITIES if c.lower() in body.message.lower()]
     search_city = named[0] if named else user_city
@@ -243,6 +248,9 @@ def _chat_steps(body: ChatIn, authorization: str | None):
     )
     if user_diet == "jain":
         system += " This user is Jain: search with jain_only set to true."
+    if usual_name:
+        system += (f" The user's usual restaurant is {usual_name}. "
+                   "If they ask for something familiar or their usual, suggest it first.")
 
     messages = [{"role": "system", "content": system}] + body.history
     messages.append({"role": "user", "content": body.message})

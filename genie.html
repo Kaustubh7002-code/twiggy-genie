@@ -745,5 +745,43 @@ setInterval(loadOrders, 15000);
   }
 })();
 </script>
+<script>
+async function loadUsual() {
+  if (!token) return;
+  const r = await fetch("/api/usual", { headers: authHeaders() });
+  if (!r.ok) return;
+  const j = await r.json();
+  const list = document.getElementById("suggList");
+  const old = document.getElementById("usualChip");
+  if (old) old.remove();
+  if (!j.restaurant) return;
+  const b = document.createElement("button");
+  b.id = "usualChip";
+  b.className = "chip-btn";
+  b.style.display = "block";
+  b.style.width = "100%";
+  b.style.marginBottom = "10px";
+  b.style.textAlign = "left";
+  b.textContent = "Your usual: " + j.restaurant + " (order again)";
+  b.onclick = () => {
+    document.getElementById("msg").value = "Show me the menu of " + j.restaurant;
+    document.getElementById("msg").focus();
+  };
+  list.prepend(b);
+}
+
+const baseStartSessionG2 = startSession;
+startSession = function (...args) {
+  baseStartSessionG2(...args);
+  loadUsual();
+};
+const baseConfirmG2 = confirmOrder;
+confirmOrder = async function () {
+  await baseConfirmG2();
+  loadUsual();
+};
+
+if (token) loadUsual();
+</script>
 </body>
 </html>
