@@ -1014,5 +1014,50 @@ setInterval(loadOrders, 15000);
   }, 300);
 })();
 </script>
+<script>
+(function () {
+  const ov = document.querySelector(".vx");
+  const replyEl = document.getElementById("vxReply");
+  if (!ov || !replyEl) return;
+
+  let timer = null;
+
+  function closeOverlay() {
+    ov.className = "vx";
+    if ("speechSynthesis" in window) speechSynthesis.cancel();
+  }
+
+  // Wait until the browser has finished speaking, then close
+  function waitForSpeechThenClose() {
+    let started = false;
+    let checks = 0;
+    const poll = setInterval(() => {
+      checks++;
+      if (speechSynthesis.speaking) started = true;
+      const finished = (started && !speechSynthesis.speaking) || (!started && checks > 6);
+      if (finished) {
+        clearInterval(poll);
+        setTimeout(closeOverlay, 1200);   // short pause after the last word
+      }
+      if (checks > 600) { clearInterval(poll); closeOverlay(); }  // safety: max 3 minutes
+    }, 300);
+  }
+
+  // Each time Genie's reply appears in the overlay, close once it has been read
+  new MutationObserver(() => {
+    const text = replyEl.textContent.trim();
+    if (!text || !ov.classList.contains("open")) return;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      const speakOn = localStorage.getItem("vxSpeak") === "1";
+      if (speakOn && "speechSynthesis" in window) {
+        waitForSpeechThenClose();
+      } else {
+        setTimeout(closeOverlay, 2500);   // read-aloud is off: close after a short look
+      }
+    }, 400);
+  }).observe(replyEl, { childList: true, characterData: true, subtree: true });
+})();
+</script>
 </body>
 </html>
