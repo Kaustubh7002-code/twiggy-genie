@@ -212,6 +212,18 @@
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
   .btn-ok { background: var(--ok); color: #03140a; border: 0; border-radius: 12px; padding: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
 
+  /* Order progress bar */
+  .order-card { padding: 14px; background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 10px; }
+  .order-head { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; gap: 8px; }
+  .track { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 12px 0 8px; }
+  .seg { height: 8px; border-radius: 6px; background: var(--line); }
+  .seg.on { background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+  .seg.now { animation: segPulse 1.2s ease-in-out infinite; }
+  .seg.cancelled { background: var(--danger); }
+  @keyframes segPulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  .track-text { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); gap: 8px; }
+  .track-text span:first-child { color: var(--ink); font-weight: 600; }
+
   /* Sign up / log in popup */
   .modal-bg {
     position: fixed; inset: 0; background: rgba(4,5,10,.72); backdrop-filter: blur(6px);
@@ -812,12 +824,70 @@ async function loadUsual() {
   list.prepend(b);
 }
 
-// ----- My orders -----
+// ----- My orders: 5-step progress bar -----
 
-const ORDER_LABELS = {
-  PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing",
-  OUT_FOR_DELIVERY: "Out for delivery", DELIVERED: "Delivered", CANCELLED: "Cancelled"
-};
+const ORDER_STAGES = [
+  { key: "PLACED", label: "Placed" },
+  { key: "ACCEPTED", label: "Accepted" },
+  { key: "PREPARING", label: "Preparing" },
+  { key: "OUT_FOR_DELIVERY", label: "Out for delivery" },
+  { key: "DELIVERED", label: "Delivered" },
+];
+// Minutes after placing when each stage ends (matches the server's simulator)
+const STAGE_ENDS_AT = [1, 2, 5, 8];
+
+function buildOrderCard(o) {
+  const card = document.createElement("div");
+  card.className = "order-card";
+
+  const head = document.createElement("div");
+  head.className = "order-head";
+  const left = document.createElement("span");
+  left.textContent = "Order #" + o.order_id + " · " + o.restaurant;
+  const right = document.createElement("span");
+  right.textContent = "₹" + o.total;
+  head.append(left, right);
+  card.appendChild(head);
+
+  const track = document.createElement("div");
+  track.className = "track";
+  const text = document.createElement("div");
+  text.className = "track-text";
+
+  if (o.status === "CANCELLED") {
+    for (let i = 0; i < 5; i++) {
+      const seg = document.createElement("div");
+      seg.className = "seg cancelled";
+      track.appendChild(seg);
+    }
+    const a = document.createElement("span");
+    a.textContent = "Cancelled";
+    text.append(a, document.createElement("span"));
+  } else {
+    const idx = ORDER_STAGES.findIndex(s => s.key === o.status);
+    ORDER_STAGES.forEach((s, i) => {
+      const seg = document.createElement("div");
+      seg.className = "seg" + (i < idx ? " on" : i === idx ? " on now" : "");
+      seg.title = s.label;
+      track.appendChild(seg);
+    });
+
+    let nextText = "Delivered";
+    if (idx < ORDER_STAGES.length - 1) {
+      const nextLabel = ORDER_STAGES[idx + 1].label;
+      const minsLeft = Math.max(0, Math.ceil(STAGE_ENDS_AT[idx] - (o.minutes_since_placed || 0)));
+      nextText = "Next: " + nextLabel + (minsLeft > 0 ? " in ~" + minsLeft + " min" : " soon");
+    }
+    const now = document.createElement("span");
+    now.textContent = "Now: " + ORDER_STAGES[idx].label;
+    const next = document.createElement("span");
+    next.textContent = nextText;
+    text.append(now, next);
+  }
+
+  card.append(track, text);
+  return card;
+}
 
 async function loadOrders() {
   if (!token) return;
@@ -830,21 +900,7 @@ async function loadOrders() {
     list.innerHTML = '<div class="empty-cart">No orders yet.</div>';
     return;
   }
-  j.orders.forEach(o => {
-    const row = document.createElement("div");
-    row.className = "cart-item";
-    const left = document.createElement("div");
-    left.className = "cart-name";
-    left.textContent = "Order #" + o.order_id + " · " + o.restaurant;
-    const status = document.createElement("div");
-    status.className = "tag";
-    status.textContent = ORDER_LABELS[o.status] || o.status;
-    const price = document.createElement("div");
-    price.className = "cart-price";
-    price.textContent = "₹" + o.total;
-    row.append(left, status, price);
-    list.appendChild(row);
-  });
+  j.orders.forEach(o => list.appendChild(buildOrderCard(o)));
 }
 
 // ----- Cart and order confirmation -----
