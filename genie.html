@@ -14,6 +14,14 @@
     --ok: #22c55e; --danger: #fb7185;
   }
   * { box-sizing: border-box; }
+  html { scrollbar-width: thin; scrollbar-color: #2a2f40 transparent; background: var(--bg); }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2a2f40; border-radius: 8px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3a4156; }
+  ::-webkit-scrollbar-button { display: none; height: 0; width: 0; }
+  ::-webkit-scrollbar-corner { background: transparent; }
+
   html, body { height: 100%; }
   body {
     margin: 0; font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -26,6 +34,8 @@
       radial-gradient(700px 500px at 10% 0%, rgba(255,122,26,.20), transparent 60%),
       radial-gradient(600px 500px at 100% 0%, rgba(255,61,127,.14), transparent 60%);
   }
+
+  /* Top bar */
   .topbar {
     display: flex; align-items: center; justify-content: space-between;
     padding: 14px 28px; border-bottom: 1px solid var(--line);
@@ -41,13 +51,21 @@
   }
   .brand-name { font-weight: 800; font-size: 17px; }
   .brand-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .top-right { display: flex; align-items: center; gap: 12px; }
   .status {
     display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted);
     padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
   }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
   .status.active .dot { background: var(--ok); box-shadow: 0 0 0 4px rgba(34,197,94,.15); }
+  .top-logout {
+    padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
+    background: transparent; border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
+    display: none;
+  }
+  .top-logout:hover { border-color: #3a4156; }
 
+  /* Layout */
   .layout {
     flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px;
     padding: 20px 28px 28px; max-width: 1280px; width: 100%; margin: 0 auto; min-height: 0;
@@ -74,6 +92,7 @@
   .prompt:hover { border-color: var(--accent); }
   .prompt b { display: block; color: var(--accent); font-size: 12px; margin-bottom: 4px; text-transform: uppercase; }
 
+  /* Messages */
   .msg { display: flex; gap: 12px; align-items: flex-end; }
   .msg.user { flex-direction: row-reverse; }
   .avatar {
@@ -90,12 +109,16 @@
     font-size: 11px; padding: 4px 9px; border-radius: 8px; background: rgba(139,92,246,.15);
     color: #d4c4ff; border: 1px solid rgba(139,92,246,.35); font-family: ui-monospace, Menlo, Consolas, monospace;
   }
+  .steps { margin-top: 10px; font-size: 12px; color: var(--muted); white-space: normal; }
+  .steps summary { cursor: pointer; }
+  .steps pre { white-space: pre-wrap; margin: 8px 0 0; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; line-height: 1.5; }
   .typing { display: inline-flex; gap: 5px; padding: 4px 2px; }
   .typing span { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite ease-in-out; }
   .typing span:nth-child(2) { animation-delay: .2s; }
   .typing span:nth-child(3) { animation-delay: .4s; }
   @keyframes blink { 0%,80%,100% { opacity: .25; } 40% { opacity: 1; } }
 
+  /* Composer */
   .composer { border-top: 1px solid var(--line); padding: 16px; background: var(--panel); }
   .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; }
   .chip-btn {
@@ -109,12 +132,29 @@
   }
   .input-row:focus-within { border-color: var(--accent-2); }
   .input-row input { flex: 1; background: transparent; border: 0; outline: none; color: var(--ink); font-size: 15px; font-family: inherit; padding: 10px 0; }
+  .mic {
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
+    padding: 8px 12px; cursor: pointer; display: grid; place-items: center;
+  }
+  .mic-inner { display: inline-flex; align-items: center; gap: 6px; }
+  .mic-orb {
+    width: 22px; height: 22px; border-radius: 50%; display: inline-block;
+    background: radial-gradient(circle at 30% 28%, rgba(255,255,255,.6), transparent 40%),
+                linear-gradient(135deg, #ff7a1a, #ff3d7f 55%, #8b5cf6);
+    box-shadow: 0 0 14px rgba(255,61,127,.55);
+  }
+  .mic-bars { display: inline-flex; align-items: center; gap: 2px; height: 16px; }
+  .mic-bars i { display: block; width: 3px; border-radius: 2px; }
+  .mic-bars i:nth-child(1) { height: 6px; background: #ffb020; }
+  .mic-bars i:nth-child(2) { height: 12px; background: #ff3d7f; }
+  .mic-bars i:nth-child(3) { height: 8px; background: #8b5cf6; }
   .send {
     background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #1a1205;
     border: 0; border-radius: 12px; padding: 11px 18px; font-weight: 700; cursor: pointer; font-family: inherit;
   }
   .send:disabled { opacity: .35; cursor: not-allowed; }
 
+  /* Sidebar */
   .side { display: flex; flex-direction: column; gap: 16px; }
   .card { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 20px; }
   .card-title {
@@ -132,8 +172,6 @@
     margin-bottom: 8px;
   }
   .btn-ghost:hover { border-color: #3a4156; }
-  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
-  .tag { font-size: 12px; padding: 5px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); color: #c7cde0; }
   .cart-item {
     display: flex; gap: 12px; align-items: center; padding: 12px;
     background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px;
@@ -148,6 +186,7 @@
   .sum span:first-child { color: var(--muted); font-size: 13px; }
   .sum span:last-child { font-size: 22px; font-weight: 800; }
   .empty-cart { color: var(--muted); font-size: 14px; text-align: center; padding: 18px 0; }
+  .tag { font-size: 12px; padding: 5px 10px; border-radius: 8px; background: var(--panel-2); border: 1px solid var(--line); color: #c7cde0; display: inline-block; }
   .confirm { border: 1px solid rgba(34,197,94,.45); background: linear-gradient(180deg, rgba(34,197,94,.10), var(--panel) 60%); }
   .confirm .card-title { color: var(--ok); }
   .confirm .sum span:last-child { color: var(--ok); }
@@ -155,6 +194,7 @@
   .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 16px; }
   .btn-ok { background: var(--ok); color: #03140a; border: 0; border-radius: 12px; padding: 12px; font-weight: 700; cursor: pointer; font-family: inherit; }
 
+  /* Sign up / log in popup */
   .modal-bg {
     position: fixed; inset: 0; background: rgba(4,5,10,.72); backdrop-filter: blur(6px);
     display: none; align-items: center; justify-content: center; z-index: 20; padding: 16px;
@@ -183,6 +223,42 @@
   .modal-actions .btn-primary, .modal-actions .btn-ghost { margin: 0; }
   .link { background: none; border: 0; color: var(--accent); cursor: pointer; font-size: 13px; padding: 0; font-family: inherit; }
 
+  /* Voice assistant overlay */
+  .vx {
+    position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
+    justify-content: center; gap: 22px; background: rgba(7,8,15,.88); backdrop-filter: blur(16px);
+    z-index: 60; padding: 24px; text-align: center;
+  }
+  .vx.open { display: flex; }
+  .vx-orb {
+    position: relative; width: 160px; height: 160px; border-radius: 50%; cursor: pointer;
+    background: radial-gradient(circle at 30% 28%, rgba(255,255,255,.55), transparent 38%),
+                linear-gradient(135deg, #ff7a1a, #ff3d7f 55%, #8b5cf6);
+    box-shadow: 0 0 60px rgba(255,61,127,.45); animation: vxBreathe 3s ease-in-out infinite;
+  }
+  .vx-orb::before, .vx-orb::after {
+    content: ""; position: absolute; inset: -12px; border-radius: 50%;
+    border: 2px solid rgba(255,61,127,.5); opacity: 0;
+  }
+  .vx.listening .vx-orb { animation: vxPulse 1.2s ease-in-out infinite; }
+  .vx.listening .vx-orb::before, .vx.listening .vx-orb::after { animation: vxRing 1.8s ease-out infinite; }
+  .vx.listening .vx-orb::after { animation-delay: .9s; }
+  .vx.thinking .vx-orb { animation: vxSpin 1.6s linear infinite; }
+  .vx.speaking .vx-orb { animation: vxBreathe .7s ease-in-out infinite; }
+  @keyframes vxBreathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+  @keyframes vxPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+  @keyframes vxRing { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
+  @keyframes vxSpin { to { filter: hue-rotate(360deg); } }
+  .vx-status { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .vx-text { font-size: 24px; font-weight: 600; max-width: 640px; min-height: 70px; line-height: 1.4; }
+  .vx-reply { font-size: 15px; color: var(--muted); max-width: 600px; min-height: 24px; line-height: 1.6; }
+  .vx-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .vx-pill {
+    background: var(--panel-2); border: 1px solid var(--line); color: var(--ink);
+    border-radius: 999px; padding: 9px 16px; font: inherit; font-size: 13px; cursor: pointer;
+  }
+  .vx-pill.on { border-color: var(--accent); color: var(--accent); }
+
   @media (max-width: 920px) {
     .layout { grid-template-columns: 1fr; padding: 14px; }
     .chat { min-height: 70vh; }
@@ -201,7 +277,10 @@
       <div class="brand-sub">Order food by chatting</div>
     </div>
   </a>
-  <div class="status" id="status"><span class="dot"></span><span id="statusText">Not logged in</span></div>
+  <div class="top-right">
+    <div class="status" id="status"><span class="dot"></span><span id="statusText">Not logged in</span></div>
+    <button class="top-logout" id="topLogout" onclick="logout()">Log out</button>
+  </div>
 </header>
 
 <div class="layout">
@@ -225,24 +304,20 @@
       </div>
       <div class="input-row">
         <input id="msg" name="genie-chat" type="text" autocomplete="off" placeholder="Type here, then log in…">
+        <button class="mic" id="micBtn" type="button" title="Talk to Genie" onclick="openVoice()">
+          <span class="mic-inner"><span class="mic-orb"></span><span class="mic-bars"><i></i><i></i><i></i></span></span>
+        </button>
         <button class="send" id="send" onclick="sendMsg()">Send</button>
       </div>
     </div>
   </section>
 
   <aside class="side">
-    <section class="card">
+    <section class="card" id="accountCard">
       <div class="card-title">Account</div>
-      <div id="guestButtons">
-        <button class="btn-primary" onclick="openModal('login')">Log in</button>
-        <button class="btn-ghost" onclick="openModal('signup')">Sign up</button>
-        <button class="btn-ghost" onclick="newUser()">Quick demo user (no account)</button>
-      </div>
-      <div id="userBox" style="display:none">
-        <div id="userName" style="font-weight:600;margin-bottom:10px;word-break:break-all"></div>
-        <button class="btn-ghost" onclick="logout()">Log out</button>
-      </div>
-      <div class="tags" id="tags"></div>
+      <button class="btn-primary" onclick="openModal('login')">Log in</button>
+      <button class="btn-ghost" onclick="openModal('signup')">Sign up</button>
+      <button class="btn-ghost" onclick="newUser()">Quick demo user (no account)</button>
     </section>
 
     <section class="card">
@@ -279,25 +354,40 @@
   <div class="modal" id="modalBody"></div>
 </div>
 
+<!-- Voice assistant overlay -->
+<div class="vx" id="vx">
+  <div class="vx-status" id="vxStatus">Tap the orb and speak</div>
+  <div class="vx-orb" id="vxOrb"></div>
+  <div class="vx-text" id="vxText"></div>
+  <div class="vx-reply" id="vxReply"></div>
+  <div class="vx-actions">
+    <button class="vx-pill" id="vxLang"></button>
+    <button class="vx-pill" id="vxSpeak"></button>
+    <button class="vx-pill" id="vxClose">Close</button>
+  </div>
+</div>
+
 <script>
 let token = null;
 let history = [];
 let pending = null;
-let userEmail = null;
 const $ = id => document.getElementById(id);
 const WELCOME_HTML = $("messages").innerHTML;
+
+// ----- Session and page state -----
 
 function authHeaders() {
   return { "Content-Type": "application/json", "Authorization": "Bearer " + token };
 }
 
 function setReady(ready) {
-  $("msg").disabled = false;
   $("send").disabled = false;
   $("chips").style.display = ready ? "flex" : "none";
   $("msg").placeholder = ready ? "Tell Genie what you want…" : "Type here, then log in…";
   $("statusText").textContent = ready ? "Logged in" : "Not logged in";
   $("status").classList.toggle("active", ready);
+  $("topLogout").style.display = ready ? "inline-block" : "none";
+  $("accountCard").style.display = ready ? "none" : "";
 }
 
 function hideWelcome() {
@@ -305,7 +395,11 @@ function hideWelcome() {
   if (w) w.remove();
 }
 
-function addMsg(who, text, trace) {
+function scrollChat() {
+  $("messages").scrollTop = $("messages").scrollHeight;
+}
+
+function addMsg(who, text) {
   hideWelcome();
   const row = document.createElement("div");
   row.className = "msg " + who;
@@ -315,55 +409,29 @@ function addMsg(who, text, trace) {
   const bubble = document.createElement("div");
   bubble.className = "bubble";
   bubble.textContent = text;
-  if (trace && trace.length) {
-    const tools = document.createElement("div");
-    tools.className = "tools";
-    trace.forEach(t => {
-      const c = document.createElement("span");
-      c.className = "tool";
-      c.textContent = t.tool;
-      tools.appendChild(c);
-    });
-    bubble.appendChild(tools);
-  }
   row.append(av, bubble);
   $("messages").appendChild(row);
-  $("messages").scrollTop = $("messages").scrollHeight;
+  scrollChat();
 }
 
-function renderTags(tags) {
-  $("tags").innerHTML = "";
-  if (!tags) return;
-  tags.forEach(t => {
-    const s = document.createElement("span");
-    s.className = "tag";
-    s.textContent = t;
-    $("tags").appendChild(s);
-  });
-}
-
-function startSession(newToken, label, tags, who) {
+function startSession(newToken, label, email) {
   token = newToken;
   history = [];
   pending = null;
-  userEmail = who || null;
   $("messages").innerHTML = WELCOME_HTML;
   if (label) {
     hideWelcome();
     addMsg("system", label);
   }
-  renderTags(tags);
-  $("guestButtons").style.display = "none";
-  $("userBox").style.display = "block";
-  $("userName").textContent = who || "Logged in";
-  $("msg").value = "";
+  $("statusText").textContent = email ? "Logged in · " + email : "Logged in";
   setReady(true);
   showConfirm();
   refreshCart();
   loadOrders();
+  loadUsual();
 }
 
-// Log out clears the session and returns to the welcome page
+// Log out clears the saved session and returns to the welcome page
 function logout() {
   sessionStorage.removeItem("twiggy_token");
   sessionStorage.removeItem("twiggy_email");
@@ -373,7 +441,7 @@ function logout() {
   location.href = "/";
 }
 
-// ----- Popup forms: built on open, removed on close -----
+// ----- Sign up, log in, quick demo -----
 
 function openModal(which) {
   const body = $("modalBody");
@@ -477,8 +545,7 @@ async function submitLogin() {
   sessionStorage.setItem("twiggy_token", j.token);
   sessionStorage.setItem("twiggy_email", email);
   closeModal();
-  startSession(j.token, "Logged in as " + email.replace(/[<>&]/g, "") + ". Ask Genie what you want.",
-    ["Account", "Live profile"], email);
+  startSession(j.token, "Logged in as " + email.replace(/[<>&]/g, "") + ". Ask Genie what you want.", email);
 }
 
 async function newUser() {
@@ -487,75 +554,7 @@ async function newUser() {
     body: JSON.stringify({ diet: "veg", allergens: ["peanut"], city: "Bengaluru", budget: 500 }),
   });
   const j = await r.json();
-  startSession(j.token, "Quick demo user: vegetarian, peanut allergy, Bengaluru, budget ₹500.",
-    ["Vegetarian", "Peanut allergy", "Bengaluru", "Budget ₹500"], "Quick demo user");
-}
-
-// ----- Suggestions (bonus) -----
-
-async function loadSuggestions() {
-  const r = await fetch("/api/suggestions", { headers: token ? authHeaders() : {} });
-  const j = await r.json();
-  const list = $("suggList");
-  list.innerHTML = "";
-  const head = document.createElement("div");
-  head.className = "tag";
-  head.style.marginBottom = "10px";
-  head.textContent = "Good for " + j.time_slot + " in " + j.city;
-  list.appendChild(head);
-  if (!j.suggestions.length) {
-    list.append("No matching dishes open right now.");
-    return;
-  }
-  j.suggestions.forEach(s => {
-    const b = document.createElement("button");
-    b.className = "chip-btn";
-    b.style.display = "block";
-    b.style.width = "100%";
-    b.style.marginBottom = "6px";
-    b.style.textAlign = "left";
-    b.textContent = s.name + " from " + s.restaurant + " · ₹" + s.price;
-    b.onclick = () => {
-      $("msg").value = "Add " + s.name + " from " + s.restaurant + " to my cart";
-      $("msg").focus();
-    };
-    list.appendChild(b);
-  });
-}
-
-// ----- My orders (status refreshes automatically) -----
-
-const ORDER_LABELS = {
-  PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing",
-  OUT_FOR_DELIVERY: "Out for delivery", DELIVERED: "Delivered", CANCELLED: "Cancelled"
-};
-
-async function loadOrders() {
-  if (!token) return;
-  const r = await fetch("/api/orders", { headers: authHeaders() });
-  if (!r.ok) return;
-  const j = await r.json();
-  const list = $("ordersList");
-  list.innerHTML = "";
-  if (!j.orders.length) {
-    list.innerHTML = '<div class="empty-cart">No orders yet.</div>';
-    return;
-  }
-  j.orders.forEach(o => {
-    const row = document.createElement("div");
-    row.className = "cart-item";
-    const left = document.createElement("div");
-    left.className = "cart-name";
-    left.textContent = "Order #" + o.order_id + " · " + o.restaurant;
-    const status = document.createElement("div");
-    status.className = "tag";
-    status.textContent = ORDER_LABELS[o.status] || o.status;
-    const price = document.createElement("div");
-    price.className = "cart-price";
-    price.textContent = "₹" + o.total;
-    row.append(left, status, price);
-    list.appendChild(row);
-  });
+  startSession(j.token, "Quick demo user: vegetarian, peanut allergy, Bengaluru, budget ₹500.", "Quick demo");
 }
 
 // ----- Chat -----
@@ -565,41 +564,59 @@ function usePrompt(el) {
   $("msg").focus();
 }
 
-async function sendMsg() {
-  const text = $("msg").value.trim();
-  if (!text) return;
-  $("msg").value = "";
+function makeBotRow() {
   hideWelcome();
-  addMsg("user", text);
+  const row = document.createElement("div");
+  row.className = "msg bot";
+  row.innerHTML = '<div class="avatar">G</div><div class="bubble"><div class="text"><div class="typing"><span></span><span></span><span></span></div></div><div class="tools"></div></div>';
+  $("messages").appendChild(row);
+  scrollChat();
+  return { row, textEl: row.querySelector(".text"), toolsEl: row.querySelector(".tools") };
+}
 
-  // Not logged in: answer locally, and do not call the server
+// Shows the tool calls and results under a reply, collapsed by default
+function attachSteps(row, steps) {
+  const bubble = row.querySelector(".bubble");
+  const box = document.createElement("details");
+  box.className = "steps";
+  const summary = document.createElement("summary");
+  summary.textContent = "Show steps (" + steps.length + ")";
+  box.appendChild(summary);
+  const pre = document.createElement("pre");
+  pre.textContent = steps.map(s =>
+    "-> " + s.tool + " " + JSON.stringify(s.args) + "\n" +
+    "<- " + JSON.stringify(s.result).slice(0, 180)
+  ).join("\n\n");
+  box.appendChild(pre);
+  bubble.appendChild(box);
+}
+
+// Sends one message to Genie and streams the reply. Returns the reply text.
+async function ask(text) {
+  addMsg("user", text);
   if (!token) {
     addMsg("bot", "Please log in first, so I can search restaurants for you and keep your cart. " +
       "Use the Log in button, or Sign up if you're new.");
-    $("msg").focus();
-    return;
+    return "";
   }
 
-  setReady(false);
-  const row = document.createElement("div");
-  row.className = "msg bot";
-  row.innerHTML = '<div class="avatar">G</div><div class="bubble"><span class="text"><div class="typing"><span></span><span></span><span></span></div></span><div class="tools"></div></div>';
-  $("messages").appendChild(row);
-  const textEl = row.querySelector(".text");
-  const toolsEl = row.querySelector(".tools");
+  $("send").disabled = true;
+  const bot = makeBotRow();
+  const steps = [];
   let started = false, finalData = null, errorText = null;
   const sleep = ms => new Promise(res => setTimeout(res, ms));
 
   function handleEvent(name, data) {
     if (name === "tool") {
+      steps.push(data);
       const c = document.createElement("span");
       c.className = "tool";
       c.textContent = data.tool;
-      toolsEl.appendChild(c);
+      bot.toolsEl.appendChild(c);
     } else if (name === "token") {
-      if (!started) { textEl.innerHTML = ""; started = true; }
-      textEl.appendChild(document.createTextNode(data));
-      $("messages").scrollTop = $("messages").scrollHeight;
+      if (!started) { bot.textEl.innerHTML = ""; started = true; }
+      bot.textEl.appendChild(document.createTextNode(data));
+      scrollChat();
     } else if (name === "done") {
       finalData = data;
     } else if (name === "error") {
@@ -638,16 +655,120 @@ async function sendMsg() {
     errorText = "I couldn't reach the server. Please try again.";
   }
 
+  $("send").disabled = false;
   if (errorText) {
-    textEl.textContent = "Sorry, something went wrong: " + errorText;
-  } else if (finalData) {
-    history = finalData.history;
-    if (finalData.pending_confirmation) pending = finalData.pending_confirmation;
+    bot.textEl.textContent = "Sorry, something went wrong: " + errorText;
+    return "";
   }
-  setReady(true);
-  $("msg").focus();
+  if (!finalData) return "";
+  history = finalData.history;
+  if (finalData.pending_confirmation) pending = finalData.pending_confirmation;
+  if (steps.length) attachSteps(bot.row, steps);
   showConfirm();
   refreshCart();
+  loadUsual();
+  return finalData.reply || "";
+}
+
+async function sendMsg() {
+  const text = $("msg").value.trim();
+  if (!text) return;
+  $("msg").value = "";
+  await ask(text);
+  $("msg").focus();
+}
+
+// ----- Suggestions -----
+
+async function loadSuggestions() {
+  const r = await fetch("/api/suggestions", { headers: token ? authHeaders() : {} });
+  const j = await r.json();
+  const list = $("suggList");
+  list.innerHTML = "";
+  const head = document.createElement("div");
+  head.className = "tag";
+  head.style.marginBottom = "10px";
+  head.textContent = "Good for " + j.time_slot + " in " + j.city;
+  list.appendChild(head);
+  if (!j.suggestions.length) {
+    list.append("No matching dishes open right now.");
+    return;
+  }
+  j.suggestions.forEach(s => {
+    const b = document.createElement("button");
+    b.className = "chip-btn";
+    b.style.display = "block";
+    b.style.width = "100%";
+    b.style.marginBottom = "6px";
+    b.style.textAlign = "left";
+    b.textContent = s.name + " from " + s.restaurant + " · ₹" + s.price;
+    b.onclick = () => {
+      $("msg").value = "Add " + s.name + " from " + s.restaurant + " to my cart";
+      $("msg").focus();
+    };
+    list.appendChild(b);
+  });
+}
+
+// ----- G2: your usual restaurant -----
+
+async function loadUsual() {
+  if (!token) return;
+  const r = await fetch("/api/usual", { headers: authHeaders() });
+  if (!r.ok) return;
+  const j = await r.json();
+  const list = $("suggList");
+  const old = document.getElementById("usualChip");
+  if (old) old.remove();
+  if (!j.restaurant) return;
+  const b = document.createElement("button");
+  b.id = "usualChip";
+  b.className = "chip-btn";
+  b.style.display = "block";
+  b.style.width = "100%";
+  b.style.marginBottom = "10px";
+  b.style.textAlign = "left";
+  b.textContent = "Your usual: " + j.restaurant + " (order again)";
+  b.onclick = () => {
+    $("msg").value = "Show me the menu of " + j.restaurant;
+    $("msg").focus();
+  };
+  list.prepend(b);
+}
+
+// ----- My orders -----
+
+const ORDER_LABELS = {
+  PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing",
+  OUT_FOR_DELIVERY: "Out for delivery", DELIVERED: "Delivered", CANCELLED: "Cancelled"
+};
+
+async function loadOrders() {
+  if (!token) return;
+  const r = await fetch("/api/orders", { headers: authHeaders() });
+  if (!r.ok) return;
+  const j = await r.json();
+  const list = $("ordersList");
+  list.innerHTML = "";
+  if (!j.orders.length) {
+    list.innerHTML = '<div class="empty-cart">No orders yet.</div>';
+    return;
+  }
+  j.orders.forEach(o => {
+    const row = document.createElement("div");
+    row.className = "cart-item";
+    const left = document.createElement("div");
+    left.className = "cart-name";
+    left.textContent = "Order #" + o.order_id + " · " + o.restaurant;
+    const status = document.createElement("div");
+    status.className = "tag";
+    status.textContent = ORDER_LABELS[o.status] || o.status;
+    const price = document.createElement("div");
+    price.className = "cart-price";
+    price.textContent = "₹" + o.total;
+    row.append(left, status, price);
+    list.appendChild(row);
+  });
 }
 
 // ----- Cart and order confirmation -----
@@ -709,6 +830,7 @@ async function confirmOrder() {
   showConfirm();
   refreshCart();
   loadOrders();
+  loadUsual();
 }
 
 async function refreshCart() {
@@ -727,10 +849,139 @@ async function refreshCart() {
   sumRow($("cartTotal"), "Total", "₹" + j.total);
 }
 
-// ----- Startup -----
+// ----- Voice assistant -----
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const hasTTS = "speechSynthesis" in window;
+let vLang = localStorage.getItem("vxLang") || "en-IN";
+let speakOn = localStorage.getItem("vxSpeak") === "1";
+let rec = null;
+
+function paintVoice() {
+  $("vxLang").textContent = vLang === "en-IN" ? "English / Hinglish" : "Hindi (हिन्दी)";
+  $("vxSpeak").textContent = "Read reply aloud: " + (speakOn ? "on" : "off");
+  $("vxSpeak").classList.toggle("on", speakOn);
+}
+
+function setVoice(status, state) {
+  $("vx").className = "vx open" + (state ? " " + state : "");
+  $("vxStatus").textContent = status;
+}
+
+function pickVoice() {
+  const voices = hasTTS ? speechSynthesis.getVoices() : [];
+  const want = vLang === "hi-IN" ? "hi" : "en";
+  return voices.find(v => v.lang.replace("_", "-") === (vLang === "hi-IN" ? "hi-IN" : "en-IN")) ||
+         voices.find(v => v.lang.startsWith(want)) || null;
+}
+
+function closeVoice() {
+  if (rec) { try { rec.abort(); } catch (e) {} }
+  if (hasTTS) speechSynthesis.cancel();
+  $("vx").className = "vx";
+}
+
+// Reads the reply aloud, then calls done() once speaking has finished
+function speakReply(text, done) {
+  if (!hasTTS || !text) { done(); return; }
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = vLang === "hi-IN" ? "hi-IN" : "en-IN";
+  const v = pickVoice();
+  if (v) u.voice = v;
+  let finished = false;
+  const finish = () => { if (!finished) { finished = true; done(); } };
+  u.onstart = () => $("vx").classList.add("speaking");
+  u.onend = finish;
+  u.onerror = finish;
+  // Safety net: some browsers never fire onend, so finish after a length-based timeout
+  setTimeout(finish, text.length * 90 + 4000);
+  speechSynthesis.speak(u);
+}
+
+async function handleVoice(text) {
+  setVoice("Genie is thinking", "thinking");
+  $("vxText").textContent = text;
+  $("vxReply").textContent = "";
+  const reply = await ask(text);
+  $("vxReply").textContent = reply || "Please check the chat for details.";
+  if (speakOn && reply) {
+    setVoice("Genie is speaking", "speaking");
+    speakReply(reply, () => setTimeout(closeVoice, 1200));
+  } else {
+    setVoice("Done", "");
+    setTimeout(closeVoice, 2500);
+  }
+}
+
+function startListening() {
+  if (!SR) { setVoice("Voice input needs Chrome or Edge.", ""); return; }
+  if (!token) { setVoice("Please log in first, then tap the orb.", ""); return; }
+  if (hasTTS) speechSynthesis.cancel();
+  $("vxText").textContent = "";
+  $("vxReply").textContent = "";
+  rec = new SR();
+  rec.lang = vLang;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  let heard = false;
+  rec.onresult = e => {
+    let interim = "", final = "";
+    for (const r of e.results) {
+      if (r.isFinal) final += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    $("vxText").textContent = (final || interim).trim();
+    if (final.trim()) {
+      heard = true;
+      rec.stop();
+      handleVoice(final.trim());
+    }
+  };
+  rec.onerror = e => {
+    const msg = e.error === "no-speech" ? "I didn't hear anything. Tap the orb and try again."
+              : e.error === "not-allowed" ? "Allow microphone access in the browser, then try again."
+              : "Something went wrong with the microphone. Tap the orb to try again.";
+    setVoice(msg, "");
+  };
+  rec.onend = () => {
+    if (!heard && $("vx").classList.contains("listening")) setVoice("Tap the orb to speak again", "");
+  };
+  setVoice(vLang === "hi-IN" ? "सुन रहा हूँ…" : "Listening…", "listening");
+  try { rec.start(); } catch (e) { /* already running */ }
+}
+
+function openVoice() {
+  $("vx").className = "vx open";
+  startListening();
+}
+
+// ----- Events and startup -----
 
 $("msg").addEventListener("keydown", e => { if (e.key === "Enter") sendMsg(); });
 $("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+$("vxOrb").onclick = () => {
+  if ($("vx").classList.contains("listening") && rec) rec.stop();
+  else startListening();
+};
+$("vxClose").onclick = closeVoice;
+$("vxLang").onclick = () => {
+  vLang = vLang === "en-IN" ? "hi-IN" : "en-IN";
+  localStorage.setItem("vxLang", vLang);
+  paintVoice();
+};
+$("vxSpeak").onclick = () => {
+  speakOn = !speakOn;
+  localStorage.setItem("vxSpeak", speakOn ? "1" : "0");
+  if (!speakOn && hasTTS) speechSynthesis.cancel();
+  paintVoice();
+};
+document.addEventListener("keydown", e => {
+  if (e.key !== "Escape") return;
+  closeModal();
+  closeVoice();
+});
+paintVoice();
 setInterval(loadOrders, 15000);
 
 // Users who logged in on the welcome page arrive here already signed in
@@ -739,324 +990,10 @@ setInterval(loadOrders, 15000);
   const stored = sessionStorage.getItem("twiggy_token");
   if (stored) {
     startSession(stored, "Logged in as " + (sessionStorage.getItem("twiggy_email") || "your account") +
-      ". Ask Genie what you want.", ["Account", "Live profile"], sessionStorage.getItem("twiggy_email"));
+      ". Ask Genie what you want.", sessionStorage.getItem("twiggy_email"));
   } else {
     setReady(false);
   }
-})();
-</script>
-<script>
-(function () {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  const hasTTS = "speechSynthesis" in window;
-
-  // Remove leftovers from the previous voice version
-  document.getElementById("micBtn")?.remove();
-  document.querySelectorAll("aside.side .card").forEach(c => {
-    if (c.querySelector(".card-title")?.textContent.trim() === "Voice") c.remove();
-  });
-
-  // ---------- Styles ----------
-  const style = document.createElement("style");
-  style.textContent = `
-  .vx-mic { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
-    padding: 10px 13px; cursor: pointer; font-size: 16px; color: var(--ink); }
-  .vx-mic:disabled { opacity: .35; cursor: not-allowed; }
-  .vx { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
-    justify-content: center; gap: 22px; background: rgba(7,8,15,.86); backdrop-filter: blur(16px);
-    z-index: 60; padding: 24px; text-align: center; }
-  .vx.open { display: flex; }
-  .vx-orb { position: relative; width: 160px; height: 160px; border-radius: 50%; cursor: pointer;
-    background: radial-gradient(circle at 30% 28%, rgba(255,255,255,.55), transparent 38%),
-                linear-gradient(135deg, #ff7a1a, #ff3d7f 55%, #8b5cf6);
-    box-shadow: 0 0 60px rgba(255,61,127,.45); animation: vxBreathe 3s ease-in-out infinite; }
-  .vx-orb::before, .vx-orb::after { content: ""; position: absolute; inset: -12px; border-radius: 50%;
-    border: 2px solid rgba(255,61,127,.5); opacity: 0; }
-  .vx.listening .vx-orb { animation: vxPulse 1.2s ease-in-out infinite; }
-  .vx.listening .vx-orb::before, .vx.listening .vx-orb::after { animation: vxRing 1.8s ease-out infinite; }
-  .vx.listening .vx-orb::after { animation-delay: .9s; }
-  .vx.thinking .vx-orb { animation: vxSpin 1.6s linear infinite; }
-  .vx.speaking .vx-orb { animation: vxBreathe .7s ease-in-out infinite; }
-  @keyframes vxBreathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
-  @keyframes vxPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
-  @keyframes vxRing { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
-  @keyframes vxSpin { to { filter: hue-rotate(360deg); } }
-  .vx-status { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
-  .vx-text { font-size: 24px; font-weight: 600; max-width: 640px; min-height: 70px; line-height: 1.4; }
-  .vx-reply { font-size: 15px; color: var(--muted); max-width: 600px; min-height: 24px; line-height: 1.6; }
-  .vx-bars { display: flex; gap: 5px; height: 30px; align-items: center; }
-  .vx-bars span { width: 5px; height: 8px; border-radius: 3px; opacity: .35;
-    background: linear-gradient(#ff7a1a, #ff3d7f); }
-  .vx.speaking .vx-bars span { opacity: 1; animation: vxBar .5s ease-in-out infinite alternate; }
-  .vx-bars span:nth-child(2) { animation-delay: .1s; }
-  .vx-bars span:nth-child(3) { animation-delay: .2s; }
-  .vx-bars span:nth-child(4) { animation-delay: .3s; }
-  .vx-bars span:nth-child(5) { animation-delay: .4s; }
-  @keyframes vxBar { to { height: 30px; } }
-  .vx-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
-  .vx-pill { background: var(--panel-2); border: 1px solid var(--line); color: var(--ink);
-    border-radius: 999px; padding: 9px 16px; font: inherit; font-size: 13px; cursor: pointer; }
-  .vx-pill.on { border-color: var(--accent); color: var(--accent); }
-  `;
-  document.head.appendChild(style);
-
-  // ---------- Mic button next to Send ----------
-  const mic = document.createElement("button");
-  mic.type = "button";
-  mic.id = "micBtn";
-  mic.className = "vx-mic";
-  mic.textContent = "🎤";
-  mic.title = "Speak to Genie (English or Hinglish)";
-  document.querySelector(".input-row").insertBefore(mic, document.getElementById("send"));
-
-  // ---------- Voice card in the sidebar ----------
-  const card = document.createElement("section");
-  card.className = "card";
-  card.innerHTML = '<div class="card-title">Voice</div>' +
-    '<button class="btn-ghost" id="vxOpenBtn">Open voice assistant</button>';
-  document.querySelector("aside.side").appendChild(card);
-
-  // ---------- Overlay ----------
-  const ov = document.createElement("div");
-  ov.className = "vx";
-  ov.innerHTML = `
-    <div class="vx-status" id="vxStatus">Tap the orb and speak</div>
-    <div class="vx-orb" id="vxOrb"></div>
-    <div class="vx-bars"><span></span><span></span><span></span><span></span><span></span></div>
-    <div class="vx-text" id="vxText"></div>
-    <div class="vx-reply" id="vxReply"></div>
-    <div class="vx-actions">
-      <button class="vx-pill" id="vxLang"></button>
-      <button class="vx-pill" id="vxSpeak"></button>
-      <button class="vx-pill" id="vxClose">Close</button>
-    </div>`;
-  document.body.appendChild(ov);
-
-  const $ = id => document.getElementById(id);
-  let lang = localStorage.getItem("vxLang") || "en-IN";
-  let speakOn = localStorage.getItem("vxSpeak") === "1";
-  let rec = null;
-
-  function paintButtons() {
-    $("vxLang").textContent = lang === "en-IN" ? "English / Hinglish" : "Hindi (हिन्दी)";
-    $("vxSpeak").textContent = "Read reply aloud: " + (speakOn ? "on" : "off");
-    $("vxSpeak").classList.toggle("on", speakOn);
-  }
-  paintButtons();
-
-  function setState(state, status) {
-    ov.className = "vx open" + (state ? " " + state : "");
-    $("vxStatus").textContent = status;
-  }
-
-  function lastBotText() {
-    const rows = document.querySelectorAll("#messages .msg.bot");
-    const last = rows[rows.length - 1];
-    if (!last) return "";
-    const bubble = last.querySelector(".bubble").cloneNode(true);
-    bubble.querySelectorAll(".tools, .typing").forEach(n => n.remove());
-    return bubble.textContent.trim();
-  }
-
-  function pickVoice() {
-    const voices = hasTTS ? speechSynthesis.getVoices() : [];
-    const want = lang === "hi-IN" ? "hi" : "en";
-    return voices.find(v => v.lang.replace("_", "-") === (lang === "hi-IN" ? "hi-IN" : "en-IN")) ||
-           voices.find(v => v.lang.startsWith(want)) || null;
-  }
-
-  function speak(text) {
-    if (!hasTTS || !speakOn || !text) return;
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = lang === "hi-IN" ? "hi-IN" : "en-IN";
-    const v = pickVoice();
-    if (v) u.voice = v;
-    u.onstart = () => ov.classList.add("speaking");
-    u.onend = () => ov.classList.remove("speaking");
-    u.onerror = () => ov.classList.remove("speaking");
-    speechSynthesis.speak(u);
-  }
-
-  async function handle(text) {
-    setState("thinking", "Genie is thinking");
-    $("vxText").textContent = text;
-    $("msg").value = text;
-    await sendMsg();                      // same path as typing
-    const reply = lastBotText();
-    $("vxReply").textContent = reply;
-    setState("", "Tap the orb to speak again");
-    speak(reply);
-  }
-
-  function makeRecognizer() {
-    const r = new SR();
-    r.lang = lang;
-    r.interimResults = true;              // shows your words while you speak
-    r.continuous = false;
-    r.maxAlternatives = 1;
-    r.onresult = e => {
-      let interim = "", final = "";
-      for (const res of e.results) {
-        if (res.isFinal) final += res[0].transcript;
-        else interim += res[0].transcript;
-      }
-      $("vxText").textContent = (final || interim).trim();
-      if (final.trim()) {
-        r.stop();
-        handle(final.trim());
-      }
-    };
-    r.onerror = e => {
-      const msg = e.error === "no-speech" ? "I didn't hear anything. Tap the orb and try again."
-                : e.error === "not-allowed" ? "Allow microphone access in the browser, then try again."
-                : "Something went wrong with the microphone. Tap the orb to try again.";
-      setState("", msg);
-    };
-    r.onend = () => {
-      if (ov.classList.contains("listening")) setState("", "Tap the orb to speak again");
-    };
-    return r;
-  }
-
-  function listen() {
-    if (!SR) { setState("", "Voice input needs Chrome or Edge."); return; }
-    if (!token) { setState("", "Please log in first, then tap the orb."); return; }
-    if (hasTTS) speechSynthesis.cancel();
-    $("vxText").textContent = "";
-    $("vxReply").textContent = "";
-    rec = makeRecognizer();
-    setState("listening", lang === "hi-IN" ? "सुन रहा हूँ…" : "Listening…");
-    try { rec.start(); } catch (e) { /* already running */ }
-  }
-
-  function stopAll() {
-    if (rec) { try { rec.abort(); } catch (e) {} }
-    if (hasTTS) speechSynthesis.cancel();
-    ov.className = "vx";
-  }
-
-  // ---------- Events ----------
-  mic.onclick = () => { ov.classList.add("open"); listen(); };
-  $("vxOpenBtn").onclick = () => { ov.classList.add("open"); listen(); };
-  $("vxOrb").onclick = () => {
-    if (ov.classList.contains("listening") && rec) rec.stop();
-    else listen();
-  };
-  $("vxClose").onclick = stopAll;
-  $("vxLang").onclick = () => {
-    lang = lang === "en-IN" ? "hi-IN" : "en-IN";
-    localStorage.setItem("vxLang", lang);
-    paintButtons();
-  };
-  $("vxSpeak").onclick = () => {
-    speakOn = !speakOn;
-    localStorage.setItem("vxSpeak", speakOn ? "1" : "0");
-    if (!speakOn && hasTTS) speechSynthesis.cancel();
-    paintButtons();
-  };
-  document.addEventListener("keydown", e => { if (e.key === "Escape") stopAll(); });
-  if (hasTTS) speechSynthesis.onvoiceschanged = () => {};
-})();
-</script>
-<script>
-(function () {
-  const mic = document.getElementById("micBtn");
-  if (!mic) return;
-
-  // Replace the emoji with a small glowing orb and three sound-wave bars
-  mic.innerHTML =
-    '<span style="display:inline-flex;align-items:center;gap:6px">' +
-    '<span style="width:22px;height:22px;border-radius:50%;display:inline-block;' +
-    'background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.6),transparent 40%),' +
-    'linear-gradient(135deg,#ff7a1a,#ff3d7f 55%,#8b5cf6);' +
-    'box-shadow:0 0 14px rgba(255,61,127,.55)"></span>' +
-    '<span style="display:inline-flex;align-items:center;gap:2px;height:16px">' +
-    '<i style="width:3px;height:6px;background:#ffb020;border-radius:2px"></i>' +
-    '<i style="width:3px;height:12px;background:#ff3d7f;border-radius:2px"></i>' +
-    '<i style="width:3px;height:8px;background:#8b5cf6;border-radius:2px"></i>' +
-    '</span></span>';
-
-  mic.title = "Talk to Genie";
-  mic.style.padding = "8px 12px";
-  mic.style.display = "grid";
-  mic.style.placeItems = "center";
-})();
-</script>
-<script>
-(function () {
-  const sideCards = () => Array.from(document.querySelectorAll("aside.side .card"));
-  const findCard = title => sideCards().find(c =>
-    c.querySelector(".card-title")?.textContent.trim() === title);
-
-  // 1. Remove the Voice card
-  const voiceCard = findCard("Voice");
-  if (voiceCard) voiceCard.remove();
-
-  // 2. Small Log out button in the top right
-  const topbar = document.querySelector(".topbar");
-  const logoutBtn = document.createElement("button");
-  logoutBtn.id = "topLogout";
-  logoutBtn.textContent = "Log out";
-  logoutBtn.onclick = () => logout();
-  logoutBtn.style.cssText =
-    "margin-left:14px;padding:7px 14px;font-size:13px;font-weight:600;" +
-    "font-family:inherit;color:var(--ink);background:transparent;" +
-    "border:1px solid var(--line);border-radius:999px;cursor:pointer;display:none";
-  topbar.appendChild(logoutBtn);
-
-  // 3. Show the Log out button and hide the Account card only when logged in
-  const accountCard = findCard("Account");
-  setInterval(() => {
-    const loggedIn = !!token;
-    logoutBtn.style.display = loggedIn ? "inline-block" : "none";
-    if (accountCard) accountCard.style.display = loggedIn ? "none" : "";
-  }, 300);
-})();
-</script>
-<script>
-(function () {
-  const ov = document.querySelector(".vx");
-  const replyEl = document.getElementById("vxReply");
-  if (!ov || !replyEl) return;
-
-  let timer = null;
-
-  function closeOverlay() {
-    ov.className = "vx";
-    if ("speechSynthesis" in window) speechSynthesis.cancel();
-  }
-
-  // Wait until the browser has finished speaking, then close
-  function waitForSpeechThenClose() {
-    let started = false;
-    let checks = 0;
-    const poll = setInterval(() => {
-      checks++;
-      if (speechSynthesis.speaking) started = true;
-      const finished = (started && !speechSynthesis.speaking) || (!started && checks > 6);
-      if (finished) {
-        clearInterval(poll);
-        setTimeout(closeOverlay, 1200);   // short pause after the last word
-      }
-      if (checks > 600) { clearInterval(poll); closeOverlay(); }  // safety: max 3 minutes
-    }, 300);
-  }
-
-  // Each time Genie's reply appears in the overlay, close once it has been read
-  new MutationObserver(() => {
-    const text = replyEl.textContent.trim();
-    if (!text || !ov.classList.contains("open")) return;
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      const speakOn = localStorage.getItem("vxSpeak") === "1";
-      if (speakOn && "speechSynthesis" in window) {
-        waitForSpeechThenClose();
-      } else {
-        setTimeout(closeOverlay, 2500);   // read-aloud is off: close after a short look
-      }
-    }, 400);
-  }).observe(replyEl, { childList: true, characterData: true, subtree: true });
 })();
 </script>
 </body>

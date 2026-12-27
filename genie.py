@@ -23,7 +23,7 @@ MCP_URL = setting("MCP_URL", "http://127.0.0.1:8001/mcp")
 
 # The model provider is set in Render's Environment, not in code
 LLM_URL = setting("LLM_URL", "https://api.groq.com/openai/v1/chat/completions")
-LLM_MODEL = setting("LLM_MODEL", "openai/gpt-oss-120b")
+LLM_MODEL = setting("LLM_MODEL", "openai/gpt-oss-20b")
 LLM_KEY = setting("LLM_KEY") or setting("GEMINI_API_KEY")
 
 MAX_TOOL_ROUNDS = 8
@@ -49,6 +49,12 @@ BASE_SYSTEM = (
     "The user may write or speak in Hinglish (Hindi words in English letters, for example "
     "'mujhe ek spicy veg dish chahiye' or 'paanch rupees kam mein'). Understand it, and reply in simple English "
     "with a Hindi word where it sounds natural. "
+    "Reply style: write like a friendly waiter, short and clear. "
+    "Never use markdown tables. Use a short bulleted list for dishes, one dish per line, "
+    "in the form: **Dish name** from Restaurant, price in rupees, spice as words (mild, medium, hot). "
+    "Do not show dish IDs, restaurant IDs or raw field names such as eta_minutes or veg_type. "
+    "Mention the total and ETA in one line at the end. Keep replies under 80 words, and end with one short question. "
+    "If a tool returns an error, tell the user plainly. "
     "Always finish with a plain-language reply to the user."
 )
 
@@ -222,6 +228,15 @@ def _llm(messages, with_tools: bool):
     return r.json()["choices"][0]["message"]
 
 
+def _usual_restaurant(authorization: str) -> str | None:
+    """G2: the user's most-ordered restaurant. Returns None if there is none or the lookup fails."""
+    try:
+        r = httpx.get(f"{API}/api/usual", headers={"Authorization": authorization}, timeout=10)
+        return r.json().get("restaurant") if r.status_code == 200 else None
+    except Exception:
+        return None
+
+
 def _chat_steps(body: ChatIn, authorization: str | None):
     """Runs one Genie turn. Yields ('tool', trace_entry) as each tool finishes,
     and finally ('done', result). Both the normal and the streaming routes use this."""
@@ -234,10 +249,7 @@ def _chat_steps(body: ChatIn, authorization: str | None):
 
     profile = me.json()
     user_city, user_diet = profile["city"], profile["diet"]
-
-    # G2: the user's most-ordered restaurant, if they have any orders
-    usual_row = httpx.get(f"{API}/api/usual", headers={"Authorization": authorization}).json()
-    usual_name = usual_row.get("restaurant")
+    usual_name = _usual_restaurant(authorization)
 
     # A city named in the message wins; otherwise use the user's own city
     named = [c for c in KNOWN_CITIES if c.lower() in body.message.lower()]
