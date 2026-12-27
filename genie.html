@@ -959,5 +959,29 @@ setInterval(loadOrders, 15000);
   if (hasTTS) speechSynthesis.onvoiceschanged = () => {};
 })();
 </script>
+<script>
+(function () {
+  const mic = document.getElementById("micBtn");
+  if (!mic) return;
+
+  // Replace the emoji with a small glowing orb and three sound-wave bars
+  mic.innerHTML =
+    '<span style="display:inline-flex;align-items:center;gap:6px">' +
+    '<span style="width:22px;height:22px;border-radius:50%;display:inline-block;' +
+    'background:radial-gradient(circle at 30% 28%,rgba(255,255,255,.6),transparent 40%),' +
+    'linear-gradient(135deg,#ff7a1a,#ff3d7f 55%,#8b5cf6);' +
+    'box-shadow:0 0 14px rgba(255,61,127,.55)"></span>' +
+    '<span style="display:inline-flex;align-items:center;gap:2px;height:16px">' +
+    '<i style="width:3px;height:6px;background:#ffb020;border-radius:2px"></i>' +
+    '<i style="width:3px;height:12px;background:#ff3d7f;border-radius:2px"></i>' +
+    '<i style="width:3px;height:8px;background:#8b5cf6;border-radius:2px"></i>' +
+    '</span></span>';
+
+  mic.title = "Talk to Genie";
+  mic.style.padding = "8px 12px";
+  mic.style.display = "grid";
+  mic.style.placeItems = "center";
+})();
+</script>
 </body>
 </html>
