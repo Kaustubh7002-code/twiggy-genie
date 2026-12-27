@@ -51,19 +51,19 @@
   }
   .brand-name { font-weight: 800; font-size: 17px; }
   .brand-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
-  .top-right { display: flex; align-items: center; gap: 12px; }
+  .top-right { display: flex; align-items: center; gap: 10px; }
   .status {
     display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted);
     padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel);
   }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: #475569; }
   .status.active .dot { background: var(--ok); box-shadow: 0 0 0 4px rgba(34,197,94,.15); }
-  .top-logout {
+  .top-profile, .top-logout {
     padding: 7px 14px; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink);
     background: transparent; border: 1px solid var(--line); border-radius: 999px; cursor: pointer;
     display: none;
   }
-  .top-logout:hover { border-color: #3a4156; }
+  .top-profile:hover, .top-logout:hover { border-color: #3a4156; }
 
   /* Layout */
   .layout {
@@ -254,6 +254,15 @@
   .opt-btn:hover:not(:disabled) { border-color: var(--ok); color: var(--ok); }
   .opt-btn:disabled { opacity: .4; cursor: not-allowed; }
 
+  /* Profile */
+  .profile-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    padding: 10px 0; border-bottom: 1px solid var(--line); font-size: 14px;
+  }
+  .profile-row span:first-child { color: var(--muted); font-size: 13px; }
+  .profile-row span:last-child { font-weight: 600; text-align: right; word-break: break-all; }
+  .profile-note { font-size: 12px; color: var(--muted); margin: 12px 0 0; line-height: 1.5; }
+
   /* Sign up / log in popup */
   .modal-bg {
     position: fixed; inset: 0; background: rgba(4,5,10,.72); backdrop-filter: blur(6px);
@@ -340,6 +349,7 @@
   </a>
   <div class="top-right">
     <div class="status" id="status"><span class="dot"></span><span id="statusText">Not logged in</span></div>
+    <button class="top-profile" id="topProfile" onclick="openProfile()">Profile</button>
     <button class="top-logout" id="topLogout" onclick="logout()">Log out</button>
   </div>
 </header>
@@ -447,6 +457,7 @@ function setReady(ready) {
   $("msg").placeholder = ready ? "Tell Genie what you want…" : "Type here, then log in…";
   $("statusText").textContent = ready ? "Logged in" : "Not logged in";
   $("status").classList.toggle("active", ready);
+  $("topProfile").style.display = ready ? "inline-block" : "none";
   $("topLogout").style.display = ready ? "inline-block" : "none";
   $("accountCard").style.display = ready ? "none" : "";
 }
@@ -619,6 +630,110 @@ async function newUser() {
   startSession(j.token, "Quick demo user: vegetarian, peanut allergy, Bengaluru, budget ₹500.", "Quick demo");
 }
 
+// ----- Profile: view, and edit address and default budget -----
+
+function profileRow(label, value) {
+  const row = document.createElement("div");
+  row.className = "profile-row";
+  const a = document.createElement("span");
+  a.textContent = label;
+  const b = document.createElement("span");
+  b.textContent = value || "-";
+  row.append(a, b);
+  return row;
+}
+
+async function openProfile() {
+  if (!token) return;
+  const r = await fetch("/api/me", { headers: authHeaders() });
+  if (!r.ok) {
+    addMsg("system", "Could not load your profile. Please log in again.");
+    return;
+  }
+  const me = await r.json();
+
+  const body = $("modalBody");
+  body.innerHTML = "";
+  const h = document.createElement("h2");
+  h.textContent = "Your profile";
+  const sub = document.createElement("p");
+  sub.className = "sub";
+  sub.textContent = "You can change your address and default budget here.";
+  body.append(h, sub);
+
+  body.append(
+    profileRow("Email", me.email),
+    profileRow("City", me.city),
+    profileRow("Diet", me.diet),
+  );
+
+  const addrLabel = document.createElement("label");
+  addrLabel.className = "field-label";
+  addrLabel.setAttribute("for", "pf_address");
+  addrLabel.textContent = "Delivery address";
+  const addr = document.createElement("input");
+  addr.id = "pf_address";
+  addr.className = "field";
+  addr.type = "text";
+  addr.value = me.address || "";
+  body.append(addrLabel, addr);
+
+  const budLabel = document.createElement("label");
+  budLabel.className = "field-label";
+  budLabel.setAttribute("for", "pf_budget");
+  budLabel.textContent = "Default budget (₹)";
+  const bud = document.createElement("input");
+  bud.id = "pf_budget";
+  bud.className = "field";
+  bud.type = "number";
+  bud.min = "1";
+  bud.value = me.budget;
+  body.append(budLabel, bud);
+
+  const msg = document.createElement("div");
+  msg.id = "pf_msg";
+  msg.className = "modal-msg";
+  body.appendChild(msg);
+
+  const note = document.createElement("p");
+  note.className = "profile-note";
+  note.textContent = "Diet, city and allergens are fixed for this account. Allergens were set at sign up.";
+  body.appendChild(note);
+
+  const actions = document.createElement("div");
+  actions.className = "modal-actions";
+  const save = document.createElement("button");
+  save.className = "btn-primary";
+  save.textContent = "Save changes";
+  save.onclick = saveProfile;
+  const close = document.createElement("button");
+  close.className = "btn-ghost";
+  close.textContent = "Close";
+  close.onclick = closeModal;
+  actions.append(save, close);
+  body.appendChild(actions);
+
+  $("modal").classList.add("open");
+}
+
+async function saveProfile() {
+  const msg = $("pf_msg");
+  msg.className = "modal-msg";
+  const address = $("pf_address").value.trim();
+  const budget = parseInt($("pf_budget").value, 10);
+  if (!address) { msg.textContent = "Address cannot be empty."; return; }
+  if (!budget || budget < 1) { msg.textContent = "Enter a budget in rupees."; return; }
+
+  const r = await fetch("/api/me", {
+    method: "PATCH", headers: authHeaders(),
+    body: JSON.stringify({ address, budget }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { msg.textContent = j.detail || "Could not save your profile."; return; }
+  msg.className = "modal-msg ok";
+  msg.textContent = "Profile saved.";
+}
+
 // ----- Chat -----
 
 function usePrompt(el) {
@@ -774,7 +889,6 @@ async function ask(text) {
 
   $("send").disabled = false;
   if (errorText) {
-    // The server sends a plain-language message, so show it as it is
     bot.textEl.textContent = errorText;
     return "";
   }
@@ -1297,14 +1411,13 @@ function listen() {
       vStopRec = true;
       setVoice("Allow microphone access in the browser, then tap the orb.", "");
     }
-    // other errors (no-speech, network) are handled in onend
   };
 
   rec.onend = () => {
     if (heard || !vActive || vPaused || vBusy) return;
     if (vStopRec) return;
     setVoice("Listening…", "listening");
-    setTimeout(listen, 400);   // keep listening until the user closes or pauses
+    setTimeout(listen, 400);
   };
 
   setVoice(vLang === "hi-IN" ? "सुन रहा हूँ…" : "Listening…", "listening");
@@ -1335,7 +1448,7 @@ async function handleVoice(text) {
   $("vxText").textContent = text;
   $("vxReply").textContent = "";
   const reply = await ask(text);
-  if (!vActive) return;   // closed while Genie was thinking
+  if (!vActive) return;
   $("vxReply").textContent = reply || "Please check the chat for details.";
 
   if (speakOn && reply) {
@@ -1351,7 +1464,7 @@ function endTurn() {
   $("vx").classList.remove("speaking");
   if (!vActive) return;
   if (vPaused) { setVoice("Paused. Tap the orb to continue.", "paused"); return; }
-  setTimeout(listen, 500);   // back to listening for the next request
+  setTimeout(listen, 500);
 }
 
 // ----- Events and startup -----
