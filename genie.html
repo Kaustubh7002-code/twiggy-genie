@@ -746,42 +746,218 @@ setInterval(loadOrders, 15000);
 })();
 </script>
 <script>
-async function loadUsual() {
-  if (!token) return;
-  const r = await fetch("/api/usual", { headers: authHeaders() });
-  if (!r.ok) return;
-  const j = await r.json();
-  const list = document.getElementById("suggList");
-  const old = document.getElementById("usualChip");
-  if (old) old.remove();
-  if (!j.restaurant) return;
-  const b = document.createElement("button");
-  b.id = "usualChip";
-  b.className = "chip-btn";
-  b.style.display = "block";
-  b.style.width = "100%";
-  b.style.marginBottom = "10px";
-  b.style.textAlign = "left";
-  b.textContent = "Your usual: " + j.restaurant + " (order again)";
-  b.onclick = () => {
-    document.getElementById("msg").value = "Show me the menu of " + j.restaurant;
-    document.getElementById("msg").focus();
+(function () {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const hasTTS = "speechSynthesis" in window;
+
+  // Remove leftovers from the previous voice version
+  document.getElementById("micBtn")?.remove();
+  document.querySelectorAll("aside.side .card").forEach(c => {
+    if (c.querySelector(".card-title")?.textContent.trim() === "Voice") c.remove();
+  });
+
+  // ---------- Styles ----------
+  const style = document.createElement("style");
+  style.textContent = `
+  .vx-mic { background: var(--panel-2); border: 1px solid var(--line); border-radius: 12px;
+    padding: 10px 13px; cursor: pointer; font-size: 16px; color: var(--ink); }
+  .vx-mic:disabled { opacity: .35; cursor: not-allowed; }
+  .vx { position: fixed; inset: 0; display: none; flex-direction: column; align-items: center;
+    justify-content: center; gap: 22px; background: rgba(7,8,15,.86); backdrop-filter: blur(16px);
+    z-index: 60; padding: 24px; text-align: center; }
+  .vx.open { display: flex; }
+  .vx-orb { position: relative; width: 160px; height: 160px; border-radius: 50%; cursor: pointer;
+    background: radial-gradient(circle at 30% 28%, rgba(255,255,255,.55), transparent 38%),
+                linear-gradient(135deg, #ff7a1a, #ff3d7f 55%, #8b5cf6);
+    box-shadow: 0 0 60px rgba(255,61,127,.45); animation: vxBreathe 3s ease-in-out infinite; }
+  .vx-orb::before, .vx-orb::after { content: ""; position: absolute; inset: -12px; border-radius: 50%;
+    border: 2px solid rgba(255,61,127,.5); opacity: 0; }
+  .vx.listening .vx-orb { animation: vxPulse 1.2s ease-in-out infinite; }
+  .vx.listening .vx-orb::before, .vx.listening .vx-orb::after { animation: vxRing 1.8s ease-out infinite; }
+  .vx.listening .vx-orb::after { animation-delay: .9s; }
+  .vx.thinking .vx-orb { animation: vxSpin 1.6s linear infinite; }
+  .vx.speaking .vx-orb { animation: vxBreathe .7s ease-in-out infinite; }
+  @keyframes vxBreathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
+  @keyframes vxPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+  @keyframes vxRing { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
+  @keyframes vxSpin { to { filter: hue-rotate(360deg); } }
+  .vx-status { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .vx-text { font-size: 24px; font-weight: 600; max-width: 640px; min-height: 70px; line-height: 1.4; }
+  .vx-reply { font-size: 15px; color: var(--muted); max-width: 600px; min-height: 24px; line-height: 1.6; }
+  .vx-bars { display: flex; gap: 5px; height: 30px; align-items: center; }
+  .vx-bars span { width: 5px; height: 8px; border-radius: 3px; opacity: .35;
+    background: linear-gradient(#ff7a1a, #ff3d7f); }
+  .vx.speaking .vx-bars span { opacity: 1; animation: vxBar .5s ease-in-out infinite alternate; }
+  .vx-bars span:nth-child(2) { animation-delay: .1s; }
+  .vx-bars span:nth-child(3) { animation-delay: .2s; }
+  .vx-bars span:nth-child(4) { animation-delay: .3s; }
+  .vx-bars span:nth-child(5) { animation-delay: .4s; }
+  @keyframes vxBar { to { height: 30px; } }
+  .vx-actions { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .vx-pill { background: var(--panel-2); border: 1px solid var(--line); color: var(--ink);
+    border-radius: 999px; padding: 9px 16px; font: inherit; font-size: 13px; cursor: pointer; }
+  .vx-pill.on { border-color: var(--accent); color: var(--accent); }
+  `;
+  document.head.appendChild(style);
+
+  // ---------- Mic button next to Send ----------
+  const mic = document.createElement("button");
+  mic.type = "button";
+  mic.id = "micBtn";
+  mic.className = "vx-mic";
+  mic.textContent = "🎤";
+  mic.title = "Speak to Genie (English or Hinglish)";
+  document.querySelector(".input-row").insertBefore(mic, document.getElementById("send"));
+
+  // ---------- Voice card in the sidebar ----------
+  const card = document.createElement("section");
+  card.className = "card";
+  card.innerHTML = '<div class="card-title">Voice</div>' +
+    '<button class="btn-ghost" id="vxOpenBtn">Open voice assistant</button>';
+  document.querySelector("aside.side").appendChild(card);
+
+  // ---------- Overlay ----------
+  const ov = document.createElement("div");
+  ov.className = "vx";
+  ov.innerHTML = `
+    <div class="vx-status" id="vxStatus">Tap the orb and speak</div>
+    <div class="vx-orb" id="vxOrb"></div>
+    <div class="vx-bars"><span></span><span></span><span></span><span></span><span></span></div>
+    <div class="vx-text" id="vxText"></div>
+    <div class="vx-reply" id="vxReply"></div>
+    <div class="vx-actions">
+      <button class="vx-pill" id="vxLang"></button>
+      <button class="vx-pill" id="vxSpeak"></button>
+      <button class="vx-pill" id="vxClose">Close</button>
+    </div>`;
+  document.body.appendChild(ov);
+
+  const $ = id => document.getElementById(id);
+  let lang = localStorage.getItem("vxLang") || "en-IN";
+  let speakOn = localStorage.getItem("vxSpeak") === "1";
+  let rec = null;
+
+  function paintButtons() {
+    $("vxLang").textContent = lang === "en-IN" ? "English / Hinglish" : "Hindi (हिन्दी)";
+    $("vxSpeak").textContent = "Read reply aloud: " + (speakOn ? "on" : "off");
+    $("vxSpeak").classList.toggle("on", speakOn);
+  }
+  paintButtons();
+
+  function setState(state, status) {
+    ov.className = "vx open" + (state ? " " + state : "");
+    $("vxStatus").textContent = status;
+  }
+
+  function lastBotText() {
+    const rows = document.querySelectorAll("#messages .msg.bot");
+    const last = rows[rows.length - 1];
+    if (!last) return "";
+    const bubble = last.querySelector(".bubble").cloneNode(true);
+    bubble.querySelectorAll(".tools, .typing").forEach(n => n.remove());
+    return bubble.textContent.trim();
+  }
+
+  function pickVoice() {
+    const voices = hasTTS ? speechSynthesis.getVoices() : [];
+    const want = lang === "hi-IN" ? "hi" : "en";
+    return voices.find(v => v.lang.replace("_", "-") === (lang === "hi-IN" ? "hi-IN" : "en-IN")) ||
+           voices.find(v => v.lang.startsWith(want)) || null;
+  }
+
+  function speak(text) {
+    if (!hasTTS || !speakOn || !text) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang === "hi-IN" ? "hi-IN" : "en-IN";
+    const v = pickVoice();
+    if (v) u.voice = v;
+    u.onstart = () => ov.classList.add("speaking");
+    u.onend = () => ov.classList.remove("speaking");
+    u.onerror = () => ov.classList.remove("speaking");
+    speechSynthesis.speak(u);
+  }
+
+  async function handle(text) {
+    setState("thinking", "Genie is thinking");
+    $("vxText").textContent = text;
+    $("msg").value = text;
+    await sendMsg();                      // same path as typing
+    const reply = lastBotText();
+    $("vxReply").textContent = reply;
+    setState("", "Tap the orb to speak again");
+    speak(reply);
+  }
+
+  function makeRecognizer() {
+    const r = new SR();
+    r.lang = lang;
+    r.interimResults = true;              // shows your words while you speak
+    r.continuous = false;
+    r.maxAlternatives = 1;
+    r.onresult = e => {
+      let interim = "", final = "";
+      for (const res of e.results) {
+        if (res.isFinal) final += res[0].transcript;
+        else interim += res[0].transcript;
+      }
+      $("vxText").textContent = (final || interim).trim();
+      if (final.trim()) {
+        r.stop();
+        handle(final.trim());
+      }
+    };
+    r.onerror = e => {
+      const msg = e.error === "no-speech" ? "I didn't hear anything. Tap the orb and try again."
+                : e.error === "not-allowed" ? "Allow microphone access in the browser, then try again."
+                : "Something went wrong with the microphone. Tap the orb to try again.";
+      setState("", msg);
+    };
+    r.onend = () => {
+      if (ov.classList.contains("listening")) setState("", "Tap the orb to speak again");
+    };
+    return r;
+  }
+
+  function listen() {
+    if (!SR) { setState("", "Voice input needs Chrome or Edge."); return; }
+    if (!token) { setState("", "Please log in first, then tap the orb."); return; }
+    if (hasTTS) speechSynthesis.cancel();
+    $("vxText").textContent = "";
+    $("vxReply").textContent = "";
+    rec = makeRecognizer();
+    setState("listening", lang === "hi-IN" ? "सुन रहा हूँ…" : "Listening…");
+    try { rec.start(); } catch (e) { /* already running */ }
+  }
+
+  function stopAll() {
+    if (rec) { try { rec.abort(); } catch (e) {} }
+    if (hasTTS) speechSynthesis.cancel();
+    ov.className = "vx";
+  }
+
+  // ---------- Events ----------
+  mic.onclick = () => { ov.classList.add("open"); listen(); };
+  $("vxOpenBtn").onclick = () => { ov.classList.add("open"); listen(); };
+  $("vxOrb").onclick = () => {
+    if (ov.classList.contains("listening") && rec) rec.stop();
+    else listen();
   };
-  list.prepend(b);
-}
-
-const baseStartSessionG2 = startSession;
-startSession = function (...args) {
-  baseStartSessionG2(...args);
-  loadUsual();
-};
-const baseConfirmG2 = confirmOrder;
-confirmOrder = async function () {
-  await baseConfirmG2();
-  loadUsual();
-};
-
-if (token) loadUsual();
+  $("vxClose").onclick = stopAll;
+  $("vxLang").onclick = () => {
+    lang = lang === "en-IN" ? "hi-IN" : "en-IN";
+    localStorage.setItem("vxLang", lang);
+    paintButtons();
+  };
+  $("vxSpeak").onclick = () => {
+    speakOn = !speakOn;
+    localStorage.setItem("vxSpeak", speakOn ? "1" : "0");
+    if (!speakOn && hasTTS) speechSynthesis.cancel();
+    paintButtons();
+  };
+  document.addEventListener("keydown", e => { if (e.key === "Escape") stopAll(); });
+  if (hasTTS) speechSynthesis.onvoiceschanged = () => {};
+})();
 </script>
 </body>
 </html>

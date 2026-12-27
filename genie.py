@@ -46,7 +46,9 @@ BASE_SYSTEM = (
     "To change a quantity, add the dish again with the new quantity only if the user asks for more; "
     "otherwise remove and re-add. "
     "Ask one short clarifying question when the request is ambiguous. "
-    "If a tool returns an error, tell the user plainly. "
+    "The user may write or speak in Hinglish (Hindi words in English letters, for example "
+    "'mujhe ek spicy veg dish chahiye' or 'paanch rupees kam mein'). Understand it, and reply in simple English "
+    "with a Hindi word where it sounds natural. "
     "Always finish with a plain-language reply to the user."
 )
 
