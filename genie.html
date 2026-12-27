@@ -118,6 +118,24 @@
   .typing span:nth-child(3) { animation-delay: .4s; }
   @keyframes blink { 0%,80%,100% { opacity: .25; } 40% { opacity: 1; } }
 
+  /* Reply table */
+  .reply-card { display: grid; gap: 8px; }
+  .reply-intro { color: var(--muted); font-size: 14px; }
+  .reply-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  .reply-table th {
+    text-align: left; font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); padding: 8px 10px; border-bottom: 1px solid var(--line);
+  }
+  .reply-table td { padding: 10px; border-bottom: 1px solid var(--line); }
+  .reply-table tr:last-child td { border-bottom: 0; }
+  .reply-table td:last-child, .reply-table th:last-child { text-align: right; color: var(--accent); font-weight: 700; }
+  .reply-total {
+    margin-top: 4px; padding: 10px 14px; border-radius: 12px; font-weight: 700;
+    background: linear-gradient(135deg, rgba(255,122,26,.18), rgba(255,61,127,.12));
+    border: 1px solid rgba(255,122,26,.35);
+  }
+  .reply-q { color: var(--muted); font-size: 14px; margin-top: 2px; }
+
   /* Composer */
   .composer { border-top: 1px solid var(--line); padding: 16px; background: var(--panel); }
   .chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 12px; }
@@ -593,6 +611,61 @@ function attachSteps(row, steps) {
   bubble.appendChild(box);
 }
 
+// Turns "Item | Hotel | ₹price" lines into a clean table
+function decorateReply(row) {
+  const bubble = row.querySelector(".bubble");
+  const text = bubble.querySelector(".text") || bubble;
+  const lines = text.textContent.split("\n").map(l => l.trim()).filter(Boolean);
+
+  const rows = lines.filter(l => l.split("|").length === 3 && !/^item\s*\|/i.test(l));
+  if (!rows.length) return;
+
+  const wrap = document.createElement("div");
+  wrap.className = "reply-card";
+
+  const intro = lines.find(l => l.split("|").length !== 3 && !/^total/i.test(l) && !/\?$/.test(l));
+  if (intro) {
+    const p = document.createElement("div");
+    p.className = "reply-intro";
+    p.textContent = intro;
+    wrap.appendChild(p);
+  }
+
+  const table = document.createElement("table");
+  table.className = "reply-table";
+  table.innerHTML = "<thead><tr><th>Item</th><th>Hotel</th><th>Price</th></tr></thead>";
+  const tbody = document.createElement("tbody");
+  rows.forEach(l => {
+    const [item, hotel, price] = l.split("|").map(s => s.trim());
+    const tr = document.createElement("tr");
+    [item, hotel, price].forEach(v => {
+      const td = document.createElement("td");
+      td.textContent = v;
+      tr.appendChild(td);
+    });
+    tbody.appendChild(tr);
+  });
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+
+  const total = lines.find(l => /^total/i.test(l));
+  if (total) {
+    const t = document.createElement("div");
+    t.className = "reply-total";
+    t.textContent = total;
+    wrap.appendChild(t);
+  }
+  const question = lines.find(l => /\?$/.test(l));
+  if (question) {
+    const q = document.createElement("div");
+    q.className = "reply-q";
+    q.textContent = question;
+    wrap.appendChild(q);
+  }
+
+  text.replaceWith(wrap);
+}
+
 // Sends one message to Genie and streams the reply. Returns the reply text.
 async function ask(text) {
   addMsg("user", text);
@@ -666,6 +739,7 @@ async function ask(text) {
   history = finalData.history;
   if (finalData.pending_confirmation) pending = finalData.pending_confirmation;
   if (steps.length) attachSteps(bot.row, steps);
+  decorateReply(bot.row);
   showConfirm();
   refreshCart();
   loadUsual();
