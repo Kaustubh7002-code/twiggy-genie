@@ -245,6 +245,7 @@
   .vx.listening .vx-orb::after { animation-delay: .9s; }
   .vx.thinking .vx-orb { animation: vxSpin 1.6s linear infinite; }
   .vx.speaking .vx-orb { animation: vxBreathe .7s ease-in-out infinite; }
+  .vx.paused .vx-orb { animation: none; opacity: .5; }
   @keyframes vxBreathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.05); } }
   @keyframes vxPulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
   @keyframes vxRing { 0% { transform: scale(1); opacity: .7; } 100% { transform: scale(1.6); opacity: 0; } }
@@ -354,10 +355,10 @@
   <div class="modal" id="modalBody"></div>
 </div>
 
-<!-- Voice assistant overlay -->
+<!-- Voice assistant overlay: stays open until you press Close or Escape -->
 <div class="vx" id="vx">
   <div class="vx-status" id="vxStatus">Tap the orb and speak</div>
-  <div class="vx-orb" id="vxOrb"></div>
+  <div class="vx-orb" id="vxOrb" title="Tap to pause or resume"></div>
   <div class="vx-text" id="vxText"></div>
   <div class="vx-reply" id="vxReply"></div>
   <div class="vx-actions">
@@ -433,6 +434,7 @@ function startSession(newToken, label, email) {
 
 // Log out clears the saved session and returns to the welcome page
 function logout() {
+  closeVoice();
   sessionStorage.removeItem("twiggy_token");
   sessionStorage.removeItem("twiggy_email");
   token = null;
@@ -849,12 +851,19 @@ async function refreshCart() {
   sumRow($("cartTotal"), "Total", "₹" + j.total);
 }
 
-// ----- Voice assistant -----
+// ----- Voice assistant (continuous conversation) -----
+// The overlay stays open. It listens, sends each request to Genie, speaks the
+// reply if read-aloud is on, then listens again. It stops only when you press
+// Close or Escape, or pause with the orb.
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const hasTTS = "speechSynthesis" in window;
 let vLang = localStorage.getItem("vxLang") || "en-IN";
 let speakOn = localStorage.getItem("vxSpeak") === "1";
+let vActive = false;   // the overlay session is open
+let vPaused = false;   // user paused listening with the orb
+let vBusy = false;     // a request is being answered or the reply is being spoken
+let vStopRec = false;  // microphone permission denied: do not retry
 let rec = null;
 
 function paintVoice() {
@@ -875,10 +884,82 @@ function pickVoice() {
          voices.find(v => v.lang.startsWith(want)) || null;
 }
 
+function stopRecognizer() {
+  if (rec) {
+    rec.onresult = rec.onerror = rec.onend = null;
+    try { rec.abort(); } catch (e) {}
+    rec = null;
+  }
+}
+
+function openVoice() {
+  vActive = true;
+  vPaused = false;
+  vStopRec = false;
+  vBusy = false;
+  paintVoice();
+  $("vxText").textContent = "";
+  $("vxReply").textContent = "";
+  listen();
+}
+
 function closeVoice() {
-  if (rec) { try { rec.abort(); } catch (e) {} }
+  vActive = false;
+  vPaused = false;
+  vBusy = false;
+  stopRecognizer();
   if (hasTTS) speechSynthesis.cancel();
   $("vx").className = "vx";
+}
+
+// Starts one listening turn. When it ends with no speech, the next turn starts
+// again automatically, so the conversation keeps going.
+function listen() {
+  if (!vActive || vPaused || vBusy) return;
+  if (!SR) { setVoice("Voice input needs Chrome or Edge.", ""); vActive = false; return; }
+  if (!token) { setVoice("Please log in first, then tap the orb.", ""); vActive = false; return; }
+
+  stopRecognizer();
+  $("vxText").textContent = "";
+  rec = new SR();
+  rec.lang = vLang;
+  rec.interimResults = true;
+  rec.maxAlternatives = 1;
+  rec.continuous = false;
+  let heard = false;
+
+  rec.onresult = e => {
+    let interim = "", final = "";
+    for (const r of e.results) {
+      if (r.isFinal) final += r[0].transcript;
+      else interim += r[0].transcript;
+    }
+    $("vxText").textContent = (final || interim).trim();
+    if (final.trim()) {
+      heard = true;
+      const said = final.trim();
+      stopRecognizer();
+      handleVoice(said);
+    }
+  };
+
+  rec.onerror = e => {
+    if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+      vStopRec = true;
+      setVoice("Allow microphone access in the browser, then tap the orb.", "");
+    }
+    // other errors (no-speech, network) are handled in onend
+  };
+
+  rec.onend = () => {
+    if (heard || !vActive || vPaused || vBusy) return;
+    if (vStopRec) return;
+    setVoice("Listening…", "listening");
+    setTimeout(listen, 400);   // keep listening until the user closes or pauses
+  };
+
+  setVoice(vLang === "hi-IN" ? "सुन रहा हूँ…" : "Listening…", "listening");
+  try { rec.start(); } catch (e) { /* already starting */ }
 }
 
 // Reads the reply aloud, then calls done() once speaking has finished
@@ -900,75 +981,57 @@ function speakReply(text, done) {
 }
 
 async function handleVoice(text) {
+  vBusy = true;
   setVoice("Genie is thinking", "thinking");
   $("vxText").textContent = text;
   $("vxReply").textContent = "";
   const reply = await ask(text);
+  if (!vActive) return;   // closed while Genie was thinking
   $("vxReply").textContent = reply || "Please check the chat for details.";
+
   if (speakOn && reply) {
     setVoice("Genie is speaking", "speaking");
-    speakReply(reply, () => setTimeout(closeVoice, 1200));
+    speakReply(reply, () => endTurn());
   } else {
-    setVoice("Done", "");
-    setTimeout(closeVoice, 2500);
+    endTurn();
   }
 }
 
-function startListening() {
-  if (!SR) { setVoice("Voice input needs Chrome or Edge.", ""); return; }
-  if (!token) { setVoice("Please log in first, then tap the orb.", ""); return; }
-  if (hasTTS) speechSynthesis.cancel();
-  $("vxText").textContent = "";
-  $("vxReply").textContent = "";
-  rec = new SR();
-  rec.lang = vLang;
-  rec.interimResults = true;
-  rec.maxAlternatives = 1;
-  let heard = false;
-  rec.onresult = e => {
-    let interim = "", final = "";
-    for (const r of e.results) {
-      if (r.isFinal) final += r[0].transcript;
-      else interim += r[0].transcript;
-    }
-    $("vxText").textContent = (final || interim).trim();
-    if (final.trim()) {
-      heard = true;
-      rec.stop();
-      handleVoice(final.trim());
-    }
-  };
-  rec.onerror = e => {
-    const msg = e.error === "no-speech" ? "I didn't hear anything. Tap the orb and try again."
-              : e.error === "not-allowed" ? "Allow microphone access in the browser, then try again."
-              : "Something went wrong with the microphone. Tap the orb to try again.";
-    setVoice(msg, "");
-  };
-  rec.onend = () => {
-    if (!heard && $("vx").classList.contains("listening")) setVoice("Tap the orb to speak again", "");
-  };
-  setVoice(vLang === "hi-IN" ? "सुन रहा हूँ…" : "Listening…", "listening");
-  try { rec.start(); } catch (e) { /* already running */ }
-}
-
-function openVoice() {
-  $("vx").className = "vx open";
-  startListening();
+function endTurn() {
+  vBusy = false;
+  $("vx").classList.remove("speaking");
+  if (!vActive) return;
+  if (vPaused) { setVoice("Paused. Tap the orb to continue.", "paused"); return; }
+  setTimeout(listen, 500);   // back to listening for the next request
 }
 
 // ----- Events and startup -----
 
 $("msg").addEventListener("keydown", e => { if (e.key === "Enter") sendMsg(); });
 $("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+
+// Tap the orb to pause or resume listening
 $("vxOrb").onclick = () => {
-  if ($("vx").classList.contains("listening") && rec) rec.stop();
-  else startListening();
+  if (!vActive) return;
+  if (vPaused) {
+    vPaused = false;
+    vStopRec = false;
+    listen();
+  } else {
+    vPaused = true;
+    stopRecognizer();
+    if (hasTTS) speechSynthesis.cancel();
+    $("vx").classList.remove("speaking");
+    setVoice("Paused. Tap the orb to continue.", "paused");
+  }
 };
+
 $("vxClose").onclick = closeVoice;
 $("vxLang").onclick = () => {
   vLang = vLang === "en-IN" ? "hi-IN" : "en-IN";
   localStorage.setItem("vxLang", vLang);
   paintVoice();
+  if (vActive && !vBusy && !vPaused) { stopRecognizer(); listen(); }
 };
 $("vxSpeak").onclick = () => {
   speakOn = !speakOn;
