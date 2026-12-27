@@ -224,7 +224,7 @@
         <button class="chip-btn" data-text="Show me the cart" onclick="usePrompt(this)">Show me the cart</button>
       </div>
       <div class="input-row">
-        <input id="msg" name="genie-chat" type="text" autocomplete="off" placeholder="Type here, then sign up or log in…">
+        <input id="msg" name="genie-chat" type="text" autocomplete="off" placeholder="Type here, then log in…">
         <button class="send" id="send" onclick="sendMsg()">Send</button>
       </div>
     </div>
@@ -266,6 +266,11 @@
         <button class="btn-ok" onclick="confirmOrder()">Confirm &amp; order</button>
         <button class="btn-ghost" onclick="cancelPreview()">Cancel</button>
       </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">My orders</div>
+      <div id="ordersList"><div class="empty-cart">Your orders appear here after you confirm one.</div></div>
     </section>
   </aside>
 </div>
@@ -355,6 +360,7 @@ function startSession(newToken, label, tags, who) {
   setReady(true);
   showConfirm();
   refreshCart();
+  loadOrders();
 }
 
 // Log out clears the session and returns to the welcome page
@@ -517,6 +523,41 @@ async function loadSuggestions() {
   });
 }
 
+// ----- My orders (status refreshes automatically) -----
+
+const ORDER_LABELS = {
+  PLACED: "Placed", ACCEPTED: "Accepted", PREPARING: "Preparing",
+  OUT_FOR_DELIVERY: "Out for delivery", DELIVERED: "Delivered", CANCELLED: "Cancelled"
+};
+
+async function loadOrders() {
+  if (!token) return;
+  const r = await fetch("/api/orders", { headers: authHeaders() });
+  if (!r.ok) return;
+  const j = await r.json();
+  const list = $("ordersList");
+  list.innerHTML = "";
+  if (!j.orders.length) {
+    list.innerHTML = '<div class="empty-cart">No orders yet.</div>';
+    return;
+  }
+  j.orders.forEach(o => {
+    const row = document.createElement("div");
+    row.className = "cart-item";
+    const left = document.createElement("div");
+    left.className = "cart-name";
+    left.textContent = "Order #" + o.order_id + " · " + o.restaurant;
+    const status = document.createElement("div");
+    status.className = "tag";
+    status.textContent = ORDER_LABELS[o.status] || o.status;
+    const price = document.createElement("div");
+    price.className = "cart-price";
+    price.textContent = "₹" + o.total;
+    row.append(left, status, price);
+    list.appendChild(row);
+  });
+}
+
 // ----- Chat -----
 
 function usePrompt(el) {
@@ -667,6 +708,7 @@ async function confirmOrder() {
   pending = null;
   showConfirm();
   refreshCart();
+  loadOrders();
 }
 
 async function refreshCart() {
@@ -689,6 +731,7 @@ async function refreshCart() {
 
 $("msg").addEventListener("keydown", e => { if (e.key === "Enter") sendMsg(); });
 $("modal").addEventListener("click", e => { if (e.target.id === "modal") closeModal(); });
+setInterval(loadOrders, 15000);
 
 // Users who logged in on the welcome page arrive here already signed in
 (function startup() {
