@@ -190,9 +190,10 @@
     margin-bottom: 8px;
   }
   .btn-ghost:hover { border-color: #3a4156; }
+  .cart-line { margin-bottom: 10px; }
   .cart-item {
     display: flex; gap: 12px; align-items: center; padding: 12px;
-    background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 8px;
+    background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 0;
   }
   .qty {
     width: 30px; height: 30px; border-radius: 9px; flex: none; display: grid; place-items: center;
@@ -200,6 +201,12 @@
   }
   .cart-name { flex: 1; font-size: 14px; font-weight: 600; }
   .cart-price { font-weight: 700; font-size: 14px; }
+  .change-btn {
+    margin-top: 6px; width: 100%; background: transparent; color: var(--accent);
+    border: 1px dashed rgba(255,122,26,.45); border-radius: 10px; padding: 7px;
+    font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .change-btn:hover { border-style: solid; }
   .sum { display: flex; justify-content: space-between; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
   .sum span:first-child { color: var(--muted); font-size: 13px; }
   .sum span:last-child { font-size: 22px; font-weight: 800; }
@@ -224,6 +231,29 @@
   .track-text { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); gap: 8px; }
   .track-text span:first-child { color: var(--ink); font-weight: 600; }
 
+  /* Change item options */
+  .opt-group { margin-top: 14px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .opt-head {
+    display: flex; justify-content: space-between; gap: 8px; padding: 10px 12px;
+    background: var(--panel-2); font-size: 14px; font-weight: 700;
+  }
+  .opt-head span:last-child { color: var(--ok); font-weight: 600; }
+  .opt-note { padding: 8px 12px; font-size: 12px; color: var(--accent); background: rgba(255,122,26,.08); }
+  .opt-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px;
+    padding: 10px 12px; border-top: 1px solid var(--line);
+  }
+  .opt-name { font-size: 14px; font-weight: 600; }
+  .opt-meta { font-size: 12px; color: var(--muted); margin-top: 2px; }
+  .opt-right { display: flex; align-items: center; gap: 10px; flex: none; }
+  .opt-price { font-weight: 700; font-size: 14px; }
+  .opt-btn {
+    background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+    padding: 7px 12px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  }
+  .opt-btn:hover:not(:disabled) { border-color: var(--ok); color: var(--ok); }
+  .opt-btn:disabled { opacity: .4; cursor: not-allowed; }
+
   /* Sign up / log in popup */
   .modal-bg {
     position: fixed; inset: 0; background: rgba(4,5,10,.72); backdrop-filter: blur(6px);
@@ -231,7 +261,7 @@
   }
   .modal-bg.open { display: flex; }
   .modal {
-    width: 100%; max-width: 440px; max-height: 90vh; overflow-y: auto;
+    width: 100%; max-width: 480px; max-height: 90vh; overflow-y: auto;
     background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 24px;
   }
   .modal h2 { margin: 0 0 4px; font-size: 22px; letter-spacing: -.02em; }
@@ -739,12 +769,13 @@ async function ask(text) {
       }
     }
   } catch (e) {
-    errorText = "I couldn't reach the server. Please try again.";
+    errorText = "Genie could not reach the server. Please try again in a moment.";
   }
 
   $("send").disabled = false;
   if (errorText) {
-    bot.textEl.textContent = "Sorry, something went wrong: " + errorText;
+    // The server sends a plain-language message, so show it as it is
+    bot.textEl.textContent = errorText;
     return "";
   }
   if (!finalData) return "";
@@ -921,6 +952,19 @@ function itemRow(name, qty, price) {
   return d;
 }
 
+// One cart line with a "Change item" button under it
+function cartLine(i) {
+  const line = document.createElement("div");
+  line.className = "cart-line";
+  line.appendChild(itemRow(i.name, i.quantity, i.price * i.quantity));
+  const b = document.createElement("button");
+  b.className = "change-btn";
+  b.textContent = "Change item";
+  b.onclick = () => openChange(i);
+  line.appendChild(b);
+  return line;
+}
+
 function sumRow(el, label, value) {
   el.innerHTML = "";
   const a = document.createElement("span");
@@ -976,9 +1020,184 @@ async function refreshCart() {
     $("cartTotal").style.display = "none";
     return;
   }
-  j.items.forEach(i => c.appendChild(itemRow(i.name, i.quantity, i.price * i.quantity)));
+  j.items.forEach(i => c.appendChild(cartLine(i)));
   $("cartTotal").style.display = "flex";
   sumRow($("cartTotal"), "Total", "₹" + j.total);
+}
+
+// ----- Change item: pick another dish from the menus -----
+
+function spiceWord(n) {
+  return ["mild", "mild", "medium", "medium", "hot", "hot"][n] || "hot";
+}
+
+// Keeps only dishes that fit the user's diet (the server still checks allergens on add)
+function fitsDiet(d, diet) {
+  if (diet === "veg") return d.veg_type === "veg";
+  if (diet === "jain") return d.veg_type === "veg" && !!d.jain_friendly;
+  if (diet === "eggetarian") return d.veg_type !== "nonveg";
+  return true;
+}
+
+async function openChange(item) {
+  const body = $("modalBody");
+  body.innerHTML = "";
+
+  const h = document.createElement("h2");
+  h.textContent = "Change " + item.name;
+  const sub = document.createElement("p");
+  sub.className = "sub";
+  sub.textContent = "Choose another dish. The current item is replaced.";
+  const list = document.createElement("div");
+  list.innerHTML = '<div class="empty-cart">Loading options…</div>';
+  const msg = document.createElement("div");
+  msg.className = "modal-msg";
+  const actions = document.createElement("div");
+  actions.className = "modal-actions";
+  const close = document.createElement("button");
+  close.className = "btn-ghost";
+  close.textContent = "Close";
+  close.onclick = closeModal;
+  actions.appendChild(close);
+
+  body.append(h, sub, list, msg, actions);
+  $("modal").classList.add("open");
+
+  try {
+    await renderOptions(item, list, msg);
+  } catch (e) {
+    list.innerHTML = '<div class="empty-cart">Could not load options. Please try again.</div>';
+  }
+}
+
+async function renderOptions(item, list, msg) {
+  const me = await (await fetch("/api/me", { headers: authHeaders() })).json();
+  const cart = await (await fetch("/api/cart", { headers: authHeaders() })).json();
+  const onlyThisItem = (cart.items || []).length === 1;
+
+  // Open restaurants in the user's city, the one in the cart first, then by rating
+  const all = await (await fetch("/api/restaurants?city=" + encodeURIComponent(me.city))).json();
+  let places = all.filter(r => r.is_open);
+  places.sort((a, b) =>
+    (b.id === item.restaurant_id) - (a.id === item.restaurant_id) || (b.rating || 0) - (a.rating || 0));
+  places = places.slice(0, 6);
+
+  const menus = await Promise.all(places.map(p =>
+    fetch("/api/restaurants/" + encodeURIComponent(p.id) + "/menu").then(r => r.json())));
+
+  list.innerHTML = "";
+  let shown = 0;
+  menus.forEach(m => {
+    const r = m.restaurant;
+    const dishes = m.dishes
+      .filter(d => d.id !== item.dish_id && fitsDiet(d, me.diet))
+      .slice(0, 4);
+    if (!dishes.length) return;
+
+    const same = r.id === item.restaurant_id;
+    const allowed = same || onlyThisItem;
+
+    const group = document.createElement("div");
+    group.className = "opt-group";
+
+    const head = document.createElement("div");
+    head.className = "opt-head";
+    const hl = document.createElement("span");
+    hl.textContent = r.name;
+    const hr = document.createElement("span");
+    hr.textContent = "★ " + (r.rating ?? "");
+    head.append(hl, hr);
+    group.appendChild(head);
+
+    if (!allowed) {
+      const note = document.createElement("div");
+      note.className = "opt-note";
+      note.textContent = "Your cart has other items from a different restaurant. " +
+        "To choose here, keep only this item in your cart.";
+      group.appendChild(note);
+    }
+
+    dishes.forEach(d => {
+      const row = document.createElement("div");
+      row.className = "opt-row";
+
+      const info = document.createElement("div");
+      const name = document.createElement("div");
+      name.className = "opt-name";
+      name.textContent = d.name;
+      const meta = document.createElement("div");
+      meta.className = "opt-meta";
+      meta.textContent = spiceWord(d.spice_level) + " · " + d.prep_minutes + " min prep";
+      info.append(name, meta);
+
+      const right = document.createElement("div");
+      right.className = "opt-right";
+      const price = document.createElement("span");
+      price.className = "opt-price";
+      price.textContent = "₹" + d.price;
+      const btn = document.createElement("button");
+      btn.className = "opt-btn";
+      btn.textContent = "Choose";
+      btn.disabled = !allowed;
+      btn.onclick = () => chooseOption(item, d, r.id, same, msg);
+      right.append(price, btn);
+
+      row.append(info, right);
+      group.appendChild(row);
+    });
+
+    list.appendChild(group);
+    shown++;
+  });
+
+  if (!shown) {
+    list.innerHTML = '<div class="empty-cart">No other dishes found right now.</div>';
+  }
+}
+
+async function addItem(dishId, qty) {
+  const r = await fetch("/api/cart/items", {
+    method: "POST", headers: authHeaders(),
+    body: JSON.stringify({ dish_id: dishId, quantity: qty }),
+  });
+  const j = await r.json().catch(() => ({}));
+  return r.ok ? { ok: true } : { ok: false, detail: j.detail || "Could not add that dish." };
+}
+
+async function removeItem(dishId) {
+  await fetch("/api/cart/items/" + encodeURIComponent(dishId), {
+    method: "DELETE", headers: authHeaders(),
+  });
+}
+
+async function chooseOption(item, dish, restaurantId, sameRestaurant, msg) {
+  msg.className = "modal-msg";
+  msg.textContent = "Updating your cart…";
+  const qty = item.quantity || 1;
+
+  if (sameRestaurant) {
+    // Add the new dish first. If the server refuses it, the old item stays.
+    const add = await addItem(dish.id, qty);
+    if (!add.ok) { msg.textContent = add.detail; return; }
+    await removeItem(item.dish_id);
+  } else {
+    // Only reached when the old item is the only thing in the cart
+    await removeItem(item.dish_id);
+    const add = await addItem(dish.id, qty);
+    if (!add.ok) {
+      // Put the old item back so nothing is lost
+      await addItem(item.dish_id, qty);
+      msg.textContent = add.detail;
+      refreshCart();
+      return;
+    }
+  }
+
+  pending = null;
+  showConfirm();
+  closeModal();
+  refreshCart();
+  addMsg("system", "Changed " + item.name + " to " + dish.name + ".");
 }
 
 // ----- Voice assistant (continuous conversation) -----

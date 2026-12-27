@@ -269,7 +269,8 @@ def genie_page():
 def _llm(messages, with_tools: bool):
     """Calls the configured model provider once and returns its reply message."""
     if not LLM_KEY:
-        raise HTTPException(status_code=500, detail="LLM_KEY is not set in Render Environment.")
+        raise HTTPException(status_code=500,
+                            detail="Genie is not set up yet. Please ask the admin to add the model key.")
     body = {"model": LLM_MODEL, "messages": messages}
     if with_tools:
         body["tools"] = TOOLS
@@ -277,10 +278,16 @@ def _llm(messages, with_tools: bool):
     try:
         r = httpx.post(LLM_URL, timeout=40,
                        headers={"Authorization": f"Bearer {LLM_KEY}"}, json=body)
-    except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not reach the model provider: {e}")
+    except Exception:
+        raise HTTPException(status_code=502,
+                            detail="Genie could not reach its language model. Please try again in a moment.")
+    if r.status_code == 429:
+        raise HTTPException(status_code=429,
+                            detail="The free usage limit for Genie is used up for now. "
+                                   "Please wait a minute, or log out and log in again, then send your message again.")
     if r.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"Model error {r.status_code}: {r.text[:300]}")
+        raise HTTPException(status_code=502,
+                            detail="Genie could not answer this time. Please try again in a moment.")
     return r.json()["choices"][0]["message"]
 
 
