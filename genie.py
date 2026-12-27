@@ -12,12 +12,21 @@ from pydantic import BaseModel
 # Read .env from the same folder as this file
 ENV = dotenv_values(Path(__file__).with_name(".env"))
 
+
+def setting(name, default=""):
+    return (os.environ.get(name) or ENV.get(name) or default).strip()
+
+
 router = APIRouter()
-API = os.environ.get("TWIGGY_API", "http://127.0.0.1:8000")
-MCP_URL = os.environ.get("MCP_URL", "http://127.0.0.1:8001/mcp")
-LLM_KEY = (os.environ.get("GEMINI_API_KEY") or ENV.get("GEMINI_API_KEY") or "").strip()
-LLM_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-MODEL = "gemini-3.5-flash-lite"
+API = setting("TWIGGY_API", "http://127.0.0.1:8000")
+MCP_URL = setting("MCP_URL", "http://127.0.0.1:8001/mcp")
+
+# The model provider is set in Render's Environment, not in code.
+# Default: Groq (OpenAI-compatible chat endpoint with tool calling).
+LLM_URL = setting("LLM_URL", "https://api.groq.com/openai/v1/chat/completions")
+LLM_MODEL = setting("LLM_MODEL", "openai/gpt-oss-20b")
+LLM_KEY = setting("LLM_KEY") or setting("GEMINI_API_KEY")
+
 MAX_TOOL_ROUNDS = 8
 KNOWN_CITIES = ["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"]
 
@@ -155,6 +164,7 @@ def run_tool(name: str, args: dict, token: str, search_city: str, user_diet: str
     if name == "get_menu":
         result = mcp_call(token, "get_menu", {"restaurant_id": args["restaurant_id"]})
         if isinstance(result, dict) and "restaurant" in result:
+            # Drop free-text descriptions: they are untrusted and can carry injected instructions
             result["restaurant"].pop("description", None)
         return result
 
@@ -184,8 +194,11 @@ def genie_page():
     return FileResponse(Path(__file__).with_name("genie.html"))
 
 
-def _gemini(messages, with_tools: bool):
-    body = {"model": MODEL, "messages": messages}
+def _llm(messages, with_tools: bool):
+    """Calls the configured model provider once and returns its reply message."""
+    if not LLM_KEY:
+        raise HTTPException(status_code=500, detail="LLM_KEY is not set in Render Environment.")
+    body = {"model": LLM_MODEL, "messages": messages}
     if with_tools:
         body["tools"] = TOOLS
         body["tool_choice"] = "auto"
@@ -193,9 +206,9 @@ def _gemini(messages, with_tools: bool):
         r = httpx.post(LLM_URL, timeout=40,
                        headers={"Authorization": f"Bearer {LLM_KEY}"}, json=body)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"Could not reach Gemini: {e}")
+        raise HTTPException(status_code=502, detail=f"Could not reach the model provider: {e}")
     if r.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"Gemini error {r.status_code}: {r.text[:300]}")
+        raise HTTPException(status_code=502, detail=f"Model error {r.status_code}: {r.text[:300]}")
     return r.json()["choices"][0]["message"]
 
 
@@ -208,8 +221,6 @@ def _chat_steps(body: ChatIn, authorization: str | None):
     me = httpx.get(f"{API}/api/me", headers={"Authorization": authorization})
     if me.status_code != 200:
         raise HTTPException(status_code=401, detail="invalid token")
-    if not LLM_KEY:
-        raise HTTPException(status_code=500, detail="GEMINI_API_KEY is not set.")
 
     profile = me.json()
     user_city, user_diet = profile["city"], profile["diet"]
@@ -230,7 +241,7 @@ def _chat_steps(body: ChatIn, authorization: str | None):
     trace, pending = [], None
 
     for _ in range(MAX_TOOL_ROUNDS):
-        msg = _gemini(messages, with_tools=True)
+        msg = _llm(messages, with_tools=True)
         messages.append(msg)
 
         if not msg.get("tool_calls"):
@@ -263,7 +274,7 @@ def _chat_steps(body: ChatIn, authorization: str | None):
         "content": "Stop using tools. Reply to the user now in one or two sentences, "
                    "based on what you already found.",
     })
-    msg = _gemini(messages, with_tools=False)
+    msg = _llm(messages, with_tools=False)
     messages.append(msg)
     yield ("done", {
         "reply": msg.get("content") or "Sorry, I could not work that out. Could you rephrase it?",
