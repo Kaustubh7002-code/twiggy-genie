@@ -983,5 +983,36 @@ setInterval(loadOrders, 15000);
   mic.style.placeItems = "center";
 })();
 </script>
+<script>
+(function () {
+  const sideCards = () => Array.from(document.querySelectorAll("aside.side .card"));
+  const findCard = title => sideCards().find(c =>
+    c.querySelector(".card-title")?.textContent.trim() === title);
+
+  // 1. Remove the Voice card
+  const voiceCard = findCard("Voice");
+  if (voiceCard) voiceCard.remove();
+
+  // 2. Small Log out button in the top right
+  const topbar = document.querySelector(".topbar");
+  const logoutBtn = document.createElement("button");
+  logoutBtn.id = "topLogout";
+  logoutBtn.textContent = "Log out";
+  logoutBtn.onclick = () => logout();
+  logoutBtn.style.cssText =
+    "margin-left:14px;padding:7px 14px;font-size:13px;font-weight:600;" +
+    "font-family:inherit;color:var(--ink);background:transparent;" +
+    "border:1px solid var(--line);border-radius:999px;cursor:pointer;display:none";
+  topbar.appendChild(logoutBtn);
+
+  // 3. Show the Log out button and hide the Account card only when logged in
+  const accountCard = findCard("Account");
+  setInterval(() => {
+    const loggedIn = !!token;
+    logoutBtn.style.display = loggedIn ? "inline-block" : "none";
+    if (accountCard) accountCard.style.display = loggedIn ? "none" : "";
+  }, 300);
+})();
+</script>
 </body>
 </html>
